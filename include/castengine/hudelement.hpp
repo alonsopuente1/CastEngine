@@ -6,20 +6,20 @@
 namespace CastEngine
 {
 
-    class Texture;
-    class Renderer;
+    class ITexture;
+    class RenderingContext;
     class HUDElement
     {
 
     private:
 
-        Renderer& mParentRender;
+        RenderingContext& mParentRender;
         std::string mLastValue = "";
-        Texture* mTexture = nullptr;
+        ITexture* mTexture = nullptr;
         TTF_Font* mFont = nullptr;
 
     public:
-        HUDElement(Renderer& rend) : mParentRender(rend) {}
+        HUDElement(RenderingContext& rend) : mParentRender(rend) {}
         ~HUDElement() { Destroy(); }
 
         void Init(TTF_Font* font);

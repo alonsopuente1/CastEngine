@@ -4,21 +4,21 @@
 
 namespace CastEngine
 {
-    class Texture;
+    class ITexture;
     class SpriteEntity : public Entity
     {
 
     private:
 
-        Texture* mTex;
+        ITexture* mTex = nullptr;
 
     public:
 
         using Entity::Entity;
 
-        void Draw(Renderer& render) override;
+        void Draw(RenderingContext& render) override;
 
-        inline void SetTexture(Texture* tex) { mTex = tex; }
-        inline Texture* GetTexture() { return mTex; }
+        inline void SetTexture(ITexture* tex) { mTex = tex; }
+        inline ITexture* GetTexture() { return mTex; }
     };
 }

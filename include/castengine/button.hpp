@@ -7,8 +7,8 @@
 namespace CastEngine
 {
     class Window;
-    class Renderer;
-    class Texture;
+    class RenderingContext;
+    class ITexture;
 
     class Button
     {
@@ -16,19 +16,19 @@ namespace CastEngine
     private:
 
         Window& mParentWindow;
-        Renderer& mParentRenderer;
+        RenderingContext& mParentRenderer;
 
         SDL_Rect mPos{};
 
         SDL_Color mBackgroundColour{};
 
-        Texture* mText = nullptr;
+        ITexture* mText = nullptr;
         
         std::function<void()> mOnClick{};
 
     public:
 
-        Button(Window& pWnd, Renderer& pRend);
+        Button(Window& pWnd, RenderingContext& pRend);
 
         // copy/move assignemt and constructors
         Button(const Button& other) = delete;

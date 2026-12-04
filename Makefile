@@ -1,5 +1,6 @@
 CPP			= g++
-CPPFLAGS	= -I./include -Wextra -Wall -Wno-unused-parameter
+.DEFAULT_GOAL := all
+CPPFLAGS	= -I./include -Wextra -Wall -Wpedantic -MMD -MP -g
 
 # folder to store .o files
 OUT			= build
@@ -12,11 +13,13 @@ CPP_FILES := $(subst src/,$(empty),$(wildcard $(SRC)/*.cpp))
 CPPOBJS := \
 	$(foreach file,$(CPP_FILES),$(OUT)/$(file:.cpp=.o))
 
+-include $(CPPOBJS:.o=.d)
+
 # default target
 all: CastEngine
 
 $(OUT)/%.o: $(SRC)/%.cpp
-	$(CPP) -Wall -g $(CPPFLAGS) -c $< -o $@
+	$(CPP) $(CPPFLAGS) -c $< -o $@
 
 CastEngine: $(CPPOBJS)
 	ar rcs libCastEngine.a $(CPPOBJS)
@@ -27,4 +30,4 @@ $(OUT):
 $(CPPOBJS): | $(OUT)
 
 clean:
-	rm -f $(OUT)/*.o libCastEngine.a
+	rm -f $(OUT)/*.o $(OUT)/*.d libCastEngine.a

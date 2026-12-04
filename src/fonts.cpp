@@ -1,9 +1,7 @@
 #include "castengine/fonts.hpp"
 
 #include "castengine/logger.hpp"
-#include "castengine/texture.hpp"
-#include "castengine/renderer.hpp"
-#include "castengine/window.hpp"
+#include "castengine/rendering_context.hpp"
 
 std::string fontPaths[64] = { "res/fonts/runescape.ttf" };
 
@@ -35,9 +33,8 @@ namespace CastEngine
         return true;
     }
 
-    Texture* CreateText(Renderer &rend, SDL_Color colour, TTF_Font *font, const std::string &text)
+    ITexture* CreateText(RenderingContext& context, SDL_Color colour, TTF_Font *font, const std::string &text)
     {
-        SDL_Texture* texture = nullptr;
         SDL_Surface* surface = TTF_RenderText_Solid(font, text.c_str(), colour);
         if(!surface)
         {
@@ -45,15 +42,21 @@ namespace CastEngine
             return nullptr;
         }
 
-        texture = SDL_CreateTextureFromSurface(rend.GetWindow().GetRenderer(), surface);
+        SDL_Surface* rgbaSurface = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_RGBA32, 0);
         SDL_FreeSurface(surface);
-        if(!texture)
+        if(!rgbaSurface)
         {
-            LogMsgf(ERROR, "failed to create texture for text '%s'. SDL_ERROR: %s\n", text.c_str(), SDL_GetError());
+            LogMsgf(ERROR, "failed to convert text surface '%s'. SDL_ERROR: %s\n", text.c_str(), SDL_GetError());
             return nullptr;
         }
 
-        return rend.texBank.PushTexture(Texture(rend.GetWindow(), texture));
+        ITexture* texture = context.CreateTextureRGBA(
+            "text", rgbaSurface->w, rgbaSurface->h,
+            static_cast<const uint8_t*>(rgbaSurface->pixels), rgbaSurface->pitch);
+        SDL_FreeSurface(rgbaSurface);
+        if(!texture)
+            LogMsgf(ERROR, "failed to create texture for text '%s'. SDL_ERROR: %s\n", text.c_str(), SDL_GetError());
+        return texture;
     }
 
     void CleanupFonts()

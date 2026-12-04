@@ -1,7 +1,7 @@
 #include "castengine/hudelement.hpp"
 
 #include "castengine/fonts.hpp"
-#include "castengine/renderer.hpp"
+#include "castengine/rendering_context.hpp"
 
 namespace CastEngine
 {

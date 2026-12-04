@@ -1,7 +1,6 @@
 #include "castengine/animatedtexture.hpp"
 
-#include "castengine/texture.hpp"
-#include "castengine/renderer.hpp"
+#include "castengine/rendering_context.hpp"
 #include "castengine/util.hpp"
 #include "castengine/logger.hpp"
 
@@ -11,6 +10,8 @@ namespace CastEngine
 {
     bool AnimatedTexture::LoadAnimation(const std::string &animName, const std::string &filePath)
     {
+        (void)animName;
+
         std::vector<std::string> frameFilePaths;
         if(!GetAllFilesInDir(filePath, frameFilePaths))
             return false;
@@ -22,7 +23,7 @@ namespace CastEngine
 
         for(const auto& framePath : frameFilePaths)
         {
-            mAnimatedTexture.push_back(mRender.texBank.PushTexture(Texture(mRender.GetWindow(), framePath)));
+            mAnimatedTexture.push_back(mRender.LoadTexture(framePath));
             
             if(mAnimatedTexture.back() == nullptr)
             {
@@ -129,7 +130,7 @@ namespace CastEngine
         return mState == PlaybackState::Finished;
     }
 
-    Texture *AnimatedTexture::GetTexture() const
+    ITexture *AnimatedTexture::GetTexture() const
     {
         if(!IsInitialised())
             return nullptr;

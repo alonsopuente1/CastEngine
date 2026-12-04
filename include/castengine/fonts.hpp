@@ -7,8 +7,8 @@
 namespace CastEngine
 {
 
-    class Texture;
-    class Renderer;
+    class ITexture;
+    class RenderingContext;
 
     extern std::vector<TTF_Font*> fonts;
 
@@ -24,7 +24,7 @@ namespace CastEngine
     /// @param font font to use. stored in fonts vector. you can load fonts using LoadFont function
     /// @param text text to create texture from
     /// @return pointer to created texture, or nullptr if failed
-    Texture* CreateText(Renderer& rend, SDL_Color colour, TTF_Font* font, const std::string& text);
+    ITexture* CreateText(RenderingContext& context, SDL_Color colour, TTF_Font* font, const std::string& text);
 
     /// @brief frees all loaded fonts and quits SDL_ttf. call this when finished using fonts
     void CleanupFonts();

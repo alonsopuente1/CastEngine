@@ -7,11 +7,13 @@
 #include "castengine/logger.hpp"
 #include "castengine/entity.hpp"
 #include "castengine/renderer.hpp"
+#include "castengine/texture.hpp"
 
 #include <cfloat>
+#include <limits>
 #include "castengine/renderer.hpp"
 
-void CastEngine::Renderer::ResetDepthBuffer()
+void CastEngine::SDLRenderingContext::ResetDepthBuffer()
 {
     depthBuffer.resize(mWindow.GetWidth());
     for(float& f : depthBuffer)
@@ -20,9 +22,9 @@ void CastEngine::Renderer::ResetDepthBuffer()
     }
 }
 
-CastEngine::Renderer::Renderer(Window &window) : mWindow(window) 
+CastEngine::SDLRenderingContext::SDLRenderingContext(Window &window) : mWindow(window) 
 {
-    if(!mWindow.IsInitialised())
+    if(!mWindow.IsInitialised() || !mWindow.GetRenderer())
     {
         LogMsg(ERROR, "passed uninitialised window to Renderer constructor\n");
         exit(-1);
@@ -30,24 +32,78 @@ CastEngine::Renderer::Renderer(Window &window) : mWindow(window)
     ResetDepthBuffer();
 }
 
-CastEngine::Renderer::~Renderer()
+CastEngine::SDLRenderingContext::~SDLRenderingContext()
 {
     Destroy();
 }
 
-bool CastEngine::Renderer::operator==(const Renderer &other)
+bool CastEngine::SDLRenderingContext::operator==(const SDLRenderingContext &other)
 {
     return mWindow == other.mWindow;
 }
 
-bool CastEngine::Renderer::operator!=(const Renderer &other)
+bool CastEngine::SDLRenderingContext::operator!=(const SDLRenderingContext &other)
 {
     return !(*this == other);
 }
 
-bool CastEngine::Renderer::RenderTexture(const Texture &tex, SDL_Rect src, SDL_Rect dst)
+CastEngine::ITexture* CastEngine::SDLRenderingContext::LoadTexture(const std::string& filePath)
 {
-    if(SDL_RenderCopy(mWindow.GetRenderer(), tex.GetTexture(), &src, &dst) < 0)
+    Texture texture(mWindow, filePath);
+    if(!texture.IsInitialised())
+        return nullptr;
+    return texBank.PushTexture(std::move(texture));
+}
+
+CastEngine::ITexture* CastEngine::SDLRenderingContext::CreateBlankTexture(
+    const std::string& name, int width, int height)
+{
+    Texture texture(mWindow);
+    if(!texture.CreateBlankTexture(name, width, height))
+        return nullptr;
+    return texBank.PushTexture(std::move(texture));
+}
+
+CastEngine::ITexture* CastEngine::SDLRenderingContext::CreateTextureRGBA(
+    const std::string& name, int width, int height, const uint8_t* pixels, int pitch)
+{
+    if(!pixels || width <= 0 || height <= 0
+        || width > std::numeric_limits<int>::max() / 4 || pitch < width * 4)
+    {
+        LogMsg(ERROR, "invalid pixel data passed to CreateTextureRGBA");
+        return nullptr;
+    }
+
+    SDL_Texture* sdlTexture = SDL_CreateTexture(
+        mWindow.GetRenderer(), SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, width, height);
+    if(!sdlTexture)
+    {
+        LogMsgf(ERROR, "failed to create SDL texture. SDL_ERROR: %s", SDL_GetError());
+        return nullptr;
+    }
+
+    if(SDL_UpdateTexture(sdlTexture, nullptr, pixels, pitch) < 0)
+    {
+        LogMsgf(ERROR, "failed to upload initial SDL texture pixels. SDL_ERROR: %s", SDL_GetError());
+        SDL_DestroyTexture(sdlTexture);
+        return nullptr;
+    }
+
+    Texture texture(mWindow, sdlTexture);
+    texture.SetTextureName(name);
+    return texBank.PushTexture(std::move(texture));
+}
+
+bool CastEngine::SDLRenderingContext::RenderTexture(const ITexture &tex, SDL_Rect src, SDL_Rect dst)
+{
+    const auto* sdlTexture = dynamic_cast<const Texture*>(&tex);
+    if(!sdlTexture)
+    {
+        LogMsg(ERROR, "texture was created by a different rendering backend");
+        return false;
+    }
+
+    if(SDL_RenderCopy(mWindow.GetRenderer(), sdlTexture->GetTexture(), &src, &dst) < 0)
     {
         LogMsgf(ERROR, "failed to render texture. SDL_ERROR: %s", SDL_GetError());
         return false;
@@ -55,7 +111,7 @@ bool CastEngine::Renderer::RenderTexture(const Texture &tex, SDL_Rect src, SDL_R
     return true;
 }
 
-bool CastEngine::Renderer::RenderCircle(SDL_Point centre, float radius, SDL_Color pColour)
+bool CastEngine::SDLRenderingContext::RenderCircle(SDL_Point centre, float radius, SDL_Color pColour)
 {
     SDL_SetRenderDrawColor(mWindow.GetRenderer(), pColour.r, pColour.g, pColour.b, pColour.a);
 
@@ -82,7 +138,7 @@ bool CastEngine::Renderer::RenderCircle(SDL_Point centre, float radius, SDL_Colo
     return true;
 }
 
-bool CastEngine::Renderer::RenderFillCircle(SDL_Point centre, float radius, SDL_Color pColour)
+bool CastEngine::SDLRenderingContext::RenderFillCircle(SDL_Point centre, float radius, SDL_Color pColour)
 {
     // number of triangles to use for the circle
     // more triangles = better definition of circle
@@ -126,10 +182,17 @@ bool CastEngine::Renderer::RenderFillCircle(SDL_Point centre, float radius, SDL_
     return true;
 }
 
-void CastEngine::Renderer::RenderSprite(Texture* tex, vec2d target, float texScale, float transformY)
+void CastEngine::SDLRenderingContext::RenderSprite(ITexture* tex, vec2d target, float texScale, float transformY)
 {
-    if(texScale <= 0.f)
+    if(!tex || texScale <= 0.f)
         return;
+
+    auto* sdlTexture = dynamic_cast<Texture*>(tex);
+    if(!sdlTexture)
+    {
+        LogMsg(ERROR, "sprite texture was created by a different rendering backend");
+        return;
+    }
 
     vec2d camToTarget = target - mCurrentCamera->GetPos();
     vec2d dir = mCurrentCamera->GetDir().Normalised();
@@ -148,8 +211,11 @@ void CastEngine::Renderer::RenderSprite(Texture* tex, vec2d target, float texSca
 
     int spriteScreenX = static_cast<int>((mWindow.GetWidth() / 2.f) * (1.f + transform.x / transform.y));
 
+    if(transform.y <= 0.0f)
+        return;
+
     int spriteHeight = abs(static_cast<int>(mWindow.GetHeight() / transform.y)) * texScale;
-    int spriteWidth = (tex->GetWidth() / tex->GetHeight()) * spriteHeight * texScale;
+    int spriteWidth = (sdlTexture->GetWidth() / sdlTexture->GetHeight()) * spriteHeight * texScale;
 
     int drawStartX = -spriteWidth / 2.f + spriteScreenX;
     if(drawStartX < 0) drawStartX = 0;
@@ -159,22 +225,22 @@ void CastEngine::Renderer::RenderSprite(Texture* tex, vec2d target, float texSca
     SDL_SetRenderDrawBlendMode(mWindow.GetRenderer(), SDL_BLENDMODE_BLEND);
     for(int i = drawStartX; i < drawEndX; i++)
     {
-        int texX = static_cast<int>((i -(-spriteWidth / 2.f + spriteScreenX)) * tex->GetWidth() / spriteWidth);
+        int texX = static_cast<int>((i -(-spriteWidth / 2.f + spriteScreenX)) * sdlTexture->GetWidth() / spriteWidth);
 
-        SDL_Rect src = {texX, 0, 1, static_cast<int>(tex->GetHeight())};
+        SDL_Rect src = {texX, 0, 1, static_cast<int>(sdlTexture->GetHeight())};
         SDL_Rect dst = {i, -spriteHeight / 2 + mWindow.GetHeight() / 2 + moveScreen, 1, spriteHeight};
 
         if(transform.y > 0 && i > 0 && i < mWindow.GetWidth() && transform.y < depthBuffer[i])
         {
             depthBuffer[i] = transform.y;
-            SDL_RenderCopy(mWindow.GetRenderer(), tex->GetTexture(), &src, &dst);
+            SDL_RenderCopy(mWindow.GetRenderer(), sdlTexture->GetTexture(), &src, &dst);
         }
     }
     SDL_SetRenderDrawBlendMode(mWindow.GetRenderer(), SDL_BLENDMODE_NONE);
 
 }
 
-void CastEngine::Renderer::RenderCameraView(const Map& pMap)
+void CastEngine::SDLRenderingContext::RenderCameraView(const Map& pMap)
 {
     if(!mCurrentCamera)
     {
@@ -187,7 +253,7 @@ void CastEngine::Renderer::RenderCameraView(const Map& pMap)
     vec2d plane = dir.GetPerpendicular();
     plane.SetMagnitude(tanf(mCurrentCamera->GetFOV() / 2.0f));
 
-    const CastEngine::Texture* textures[10] = { 0 };
+    const CastEngine::ITexture* textures[10] = { 0 };
 
     vec2d ppos = mCurrentCamera->GetPos();
 
@@ -222,7 +288,7 @@ void CastEngine::Renderer::RenderCameraView(const Map& pMap)
         if(texNum < 0)
             continue;
 
-        const Texture* wallTexture = textures[texNum];
+        const ITexture* wallTexture = textures[texNum];
 
         float wallX;
 
@@ -245,7 +311,7 @@ void CastEngine::Renderer::RenderCameraView(const Map& pMap)
     }
 }
 
-void CastEngine::Renderer::RenderSolidCeilingFloor(SDL_Colour topColour, SDL_Colour bottomColour)
+void CastEngine::SDLRenderingContext::RenderSolidCeilingFloor(SDL_Color topColour, SDL_Color bottomColour)
 {
     SDL_Rect dest = {0, 0, mWindow.GetWidth(), mWindow.GetHeight() / 2};
 
@@ -257,7 +323,7 @@ void CastEngine::Renderer::RenderSolidCeilingFloor(SDL_Colour topColour, SDL_Col
     SDL_RenderFillRect(mWindow.GetRenderer(), &dest);
 
 }
-bool CastEngine::Renderer::RecreateCeilingFloorTex()
+bool CastEngine::SDLRenderingContext::RecreateCeilingFloorTex()
 {
     if(mCeilingFloorTex && mCeilingFloorTex->IsInitialised())
         texBank.RemoveByTex(*mCeilingFloorTex);
@@ -270,7 +336,7 @@ bool CastEngine::Renderer::RecreateCeilingFloorTex()
         return false;
     }
 
-    mCeilingFloorTex = texBank.PushTexture(std::move(newTex));
+    mCeilingFloorTex = dynamic_cast<Texture*>(texBank.PushTexture(std::move(newTex)));
     if(!mCeilingFloorTex)
     {
         LogMsg(ERROR, "failed to add texture for RenderTexturedCeilingFloor() to the texture bank");
@@ -286,7 +352,7 @@ bool CastEngine::Renderer::RecreateCeilingFloorTex()
     return true;
 }
 
-void CastEngine::Renderer::RenderTexturedCeilingFloor()
+void CastEngine::SDLRenderingContext::RenderTexturedCeilingFloor()
 {
     if(!mCurrentCamera)
     {
@@ -303,7 +369,7 @@ void CastEngine::Renderer::RenderTexturedCeilingFloor()
         && !RecreateCeilingFloorTex())
         return;
 
-    Texture* woodTex = texBank["res/textures/env/wood.png"];
+    Texture* woodTex = dynamic_cast<Texture*>(texBank["res/textures/env/wood.png"]);
     if(!woodTex || !woodTex->IsInitialised())
     {
         LogMsg(ERROR, "missing or uninitialised wood texture for RenderTexturedCeilingFloor()");
@@ -339,9 +405,11 @@ void CastEngine::Renderer::RenderTexturedCeilingFloor()
         return;
     }
 
-    const vec2d camDir = mCurrentCamera->GetDir();
-    const vec2d rayDir0 = camDir - camDir.GetPerpendicular();
-    const vec2d rayDir1 = camDir + camDir.GetPerpendicular();
+    const vec2d camDir = mCurrentCamera->GetDir().Normalised();
+    vec2d cameraPlane = camDir.GetPerpendicular();
+    cameraPlane.SetMagnitude(tanf(mCurrentCamera->GetFOV() / 2.0f));
+    const vec2d rayDir0 = camDir - cameraPlane;
+    const vec2d rayDir1 = camDir + cameraPlane;
     const vec2d floorStepBase = (rayDir1 - rayDir0) / static_cast<float>(screenTexW);
     const vec2d cameraPos = mCurrentCamera->GetPos();
 
@@ -366,13 +434,128 @@ void CastEngine::Renderer::RenderTexturedCeilingFloor()
         }
     }
 
-    mCeilingFloorTex->SyncTextureToCPU();
-    
+    if(!mCeilingFloorTex->SyncTextureToCPU())
+    {
+        LogMsg(ERROR, "failed to upload textured ceiling/floor pixels");
+        return;
+    }
 
     RenderTexture(*mCeilingFloorTex, {0, 0, screenTexW, screenTexH}, {0, 0, mWindow.GetWidth(), mWindow.GetHeight()});
 }
 
-void CastEngine::Renderer::ApplyLighting()
+void CastEngine::SDLRenderingContext::RenderTexturedFloor(const ITexture &floorTexture, const vec2d &floorPos, const vec2d &floorStep)
+{
+    if(!mCurrentCamera)
+    {
+        LogMsg(ERROR, "attempting to render textured floor without a camera");
+        return;
+    }
+
+    if(mWindow.GetWidth() <= 0 || mWindow.GetHeight() <= 1)
+        return;
+
+    const auto* floorTex = dynamic_cast<const Texture*>(&floorTexture);
+    if(!floorTex || !floorTex->IsInitialised() || !floorTex->IsCPUTextureAvailable())
+    {
+        LogMsg(ERROR, "floor texture is uninitialised or has no CPU pixel data");
+        return;
+    }
+
+    const Texture::CPUTexture& floorPixels = floorTex->GetCPUTexture();
+    const int floorTexW = floorPixels.mPixelDataWidth;
+    const int floorTexH = floorPixels.mPixelDataHeight;
+    if(floorTexW <= 0 || floorTexH <= 0
+        || floorTex->GetWidth() != static_cast<uint32_t>(floorTexW)
+        || floorTex->GetHeight() != static_cast<uint32_t>(floorTexH)
+        || floorPixels.mPixelData.size() != static_cast<size_t>(floorTexW) * floorTexH)
+    {
+        LogMsg(ERROR, "floor texture CPU dimensions do not match its SDL texture");
+        return;
+    }
+
+    if((!mCeilingFloorTex || !mCeilingFloorTex->IsInitialised()
+        || mCeilingFloorTex->GetWidth() != static_cast<uint32_t>(mWindow.GetWidth())
+        || mCeilingFloorTex->GetHeight() != static_cast<uint32_t>(mWindow.GetHeight()))
+        && !RecreateCeilingFloorTex())
+        return;
+
+    const int screenTexW = static_cast<int>(mCeilingFloorTex->GetWidth());
+    const int screenTexH = static_cast<int>(mCeilingFloorTex->GetHeight());
+    const int floorStartY = screenTexH / 2 + 1;
+    if(screenTexW <= 0 || floorStartY >= screenTexH)
+        return;
+
+    Texture::CPUTexture convertedFloorPixels = floorPixels;
+    const SDL_PixelFormatEnum screenFormat = mCeilingFloorTex->GetCPUTexture().mPixelDataFormat;
+    if(convertedFloorPixels.mPixelDataFormat != screenFormat
+        && !Texture::ConvertPixelFormat(
+            convertedFloorPixels,
+            convertedFloorPixels.mPixelDataFormat,
+            screenFormat,
+            floorTexW * static_cast<int>(sizeof(uint32_t)),
+            floorTexW,
+            floorTexH))
+    {
+        LogMsg(ERROR, "failed to convert floor texture CPU pixel format");
+        return;
+    }
+
+    const float fov = mCurrentCamera->GetFOV();
+    const vec2d cameraDirection = mCurrentCamera->GetDir().Normalised();
+    if(!std::isfinite(fov) || fov <= 0.0f || fov >= static_cast<float>(M_PI)
+        || cameraDirection.GetMagnitude() == 0.0f
+        || !std::isfinite(floorPos.x) || !std::isfinite(floorPos.y)
+        || !std::isfinite(floorStep.x) || !std::isfinite(floorStep.y))
+    {
+        LogMsg(ERROR, "invalid camera or floor projection parameters");
+        return;
+    }
+
+    vec2d cameraPlane = cameraDirection.GetPerpendicular();
+    cameraPlane.SetMagnitude(tanf(fov / 2.0f));
+    const vec2d rayDir0 = cameraDirection - cameraPlane;
+
+    for(int screenY = floorStartY; screenY < screenTexH; screenY++)
+    {
+        const int distanceFromHorizon = screenY - screenTexH / 2;
+        const float rowDistance = (0.5f * screenTexH) / distanceFromHorizon;
+        const vec2d rowStep = floorStep * rowDistance;
+        vec2d worldPos = floorPos + rayDir0 * rowDistance;
+
+        for(int screenX = 0; screenX < screenTexW; screenX++)
+        {
+            const float u = worldPos.x - std::floor(worldPos.x);
+            const float v = worldPos.y - std::floor(worldPos.y);
+            const int texX = std::min(static_cast<int>(u * floorTexW), floorTexW - 1);
+            const int texY = std::min(static_cast<int>(v * floorTexH), floorTexH - 1);
+            const size_t texIndex = static_cast<size_t>(texY) * floorTexW + texX;
+
+            Texture::Colour colour;
+            colour.val = convertedFloorPixels.mPixelData[texIndex];
+            colour.format = convertedFloorPixels.mPixelDataFormat;
+            if(!mCeilingFloorTex->SetColour(colour, screenX, screenY))
+            {
+                LogMsg(ERROR, "failed to write a rendered floor pixel to CPU texture");
+                return;
+            }
+
+            worldPos += rowStep;
+        }
+    }
+
+    if(!mCeilingFloorTex->SyncTextureToCPU())
+    {
+        LogMsg(ERROR, "failed to upload textured floor pixels");
+        return;
+    }
+
+    const int floorHeight = screenTexH - floorStartY;
+    RenderTexture(*mCeilingFloorTex,
+                  {0, floorStartY, screenTexW, floorHeight},
+                  {0, floorStartY, mWindow.GetWidth(), floorHeight});
+}
+
+void CastEngine::SDLRenderingContext::ApplyLighting()
 {
     SDL_SetRenderDrawBlendMode(mWindow.GetRenderer(), SDL_BLENDMODE_BLEND);
     for(int x = 0; x < mWindow.GetWidth(); x++)
@@ -390,7 +573,20 @@ void CastEngine::Renderer::ApplyLighting()
     SDL_SetRenderDrawBlendMode(mWindow.GetRenderer(), SDL_BLENDMODE_NONE);
 }
 
-void CastEngine::Renderer::ClearScreen(SDL_Color &colour)
+bool CastEngine::SDLRenderingContext::RenderFilledRect(const SDL_Rect& rect, SDL_Color colour)
+{
+    SDL_Renderer* render = mWindow.GetRenderer();
+    if(SDL_SetRenderDrawBlendMode(render, colour.a < 255 ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE) < 0
+        || SDL_SetRenderDrawColor(render, colour.r, colour.g, colour.b, colour.a) < 0
+        || SDL_RenderFillRect(render, &rect) < 0)
+    {
+        LogMsgf(ERROR, "failed to render filled rectangle. SDL_ERROR: %s", SDL_GetError());
+        return false;
+    }
+    return true;
+}
+
+void CastEngine::SDLRenderingContext::ClearScreen(const SDL_Color &colour)
 {
     SDL_Renderer* render = mWindow.GetRenderer();
 
@@ -405,12 +601,12 @@ void CastEngine::Renderer::ClearScreen(SDL_Color &colour)
 
 }
 
-void CastEngine::Renderer::Present()
+void CastEngine::SDLRenderingContext::Present()
 {
     SDL_RenderPresent(mWindow.GetRenderer());
 }
 
-void CastEngine::Renderer::Destroy()
+void CastEngine::SDLRenderingContext::Destroy()
 {
     texBank.FreeAll();
     mCeilingFloorTex = nullptr;

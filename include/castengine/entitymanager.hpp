@@ -12,7 +12,7 @@ namespace CastEngine
 
     class Entity;
     class Map;
-    class Renderer;
+    class RenderingContext;
     class EntityManager
     {
 
@@ -42,7 +42,7 @@ namespace CastEngine
 
         const std::vector<std::unique_ptr<Entity>>& GetEntities() const; 
         void UpdateEntities(float dtMs);
-        void DrawEntities(Renderer& render);
+        void DrawEntities(RenderingContext& render);
 
         inline Entity* PushEntity(std::unique_ptr<Entity>&& pEntity) { mEntities.push_back(std::move(pEntity)); return mEntities.back().get(); }
 

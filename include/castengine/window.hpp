@@ -16,6 +16,10 @@ namespace CastEngine
         SDL_Renderer* mSDLRenderer;
 
         std::string mTitle;
+
+        bool CreateWindowInternal(const std::string& title, int width, int height,
+                                  Uint32 flags, bool createRenderer);
+
     public:
     
         /// @brief constructor, defaults all internals to NULL
@@ -42,6 +46,9 @@ namespace CastEngine
         /// @param pHeight height of the window to be created
         /// @return true if successful, false if not. prints reason why if not
         bool CreateWindow(const std::string& title, int pWidth, int pHeight);
+
+        /// @brief creates an SDL window configured for an OpenGL context
+        bool CreateOpenGLWindow(const std::string& title, int pWidth, int pHeight);
 
         /// @brief sets title of the window
         /// @param newTitle new title of window

@@ -59,7 +59,7 @@ namespace CastEngine
         
     }
 
-    void EntityManager::DrawEntities(Renderer& render)
+    void EntityManager::DrawEntities(RenderingContext& render)
     {
         for(std::unique_ptr<Entity>& ent : mEntities)
             ent.get()->Draw(render);   

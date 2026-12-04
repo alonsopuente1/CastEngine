@@ -38,6 +38,36 @@ in both the Linux and Windows build instructions, the generated library can be f
 if you want to see an actual existing example of this engine being used for a game, check out my other repo [TheCaster](https://github.com/alonsopuente1/TheCaster)
 
 once the library is compiled, your game must be compiled with SDL2, SDL2_mixer, SDL2_image, SDL2_ttf as well. 
+
+### OpenGL 3 rendering context
+
+`Game` creates an OpenGL 3.3 core window and uses `OpenGL3RenderingContext` by default.
+Standalone applications can also construct the context explicitly:
+
+```cpp
+#include "castengine/opengl3_rendering_context.hpp"
+#include "castengine/window.hpp"
+
+int main()
+{
+    SDL_Init(SDL_INIT_VIDEO);
+    {
+        CastEngine::Window window;
+        if(!window.CreateOpenGLWindow("CastEngine", 1280, 720))
+            return 1;
+
+        CastEngine::OpenGL3RenderingContext renderingContext(window);
+        renderingContext.ClearScreen({0, 0, 0, 255});
+        renderingContext.Present();
+    }
+    SDL_Quit();
+}
+```
+
+Create the context after `SDL_Init`, and destroy it before its `Window`. Textures must be
+created through that context so they belong to the OpenGL backend. Applications linking the
+static library must link OpenGL as well (for example, `-lGL` on Linux).
+
 any scenes you define must inherit the IScene interface. example of scene class being declared
 
 ExampleScene.hpp

@@ -90,34 +90,39 @@ namespace CastEngine
         CurrentScene()->Draw();
     }
 
-    Game::Game() : mWindow("CastShooter", 1280, 720), mRenderer(mWindow)
+    Game::Game()
     {
-        InitFonts();
         if(SDL_Init(SDL_INIT_EVERYTHING) < 0)
         {
             LogMsgf(ERROR, "failed to initialise SDL. SDL_ERROR: %s\n", SDL_GetError());
             exit(-1);
         }
 
-        if(!mWindow.IsInitialised())
+        if(!mWindow.CreateOpenGLWindow("CastShooter", 1280, 720))
         {
-            LogMsg(ERROR, "failed to create window in Game constructor\n");
+            LogMsg(ERROR, "failed to create OpenGL window in Game constructor");
+            SDL_Quit();
             exit(-1);
         }
 
-        SDL_RendererInfo info;
+        mRenderer = std::make_unique<OpenGL3RenderingContext>(mWindow);
+        mFontsInitialized = InitFonts();
+        if(!mFontsInitialized)
+        {
+            LogMsgf(ERROR, "failed to initialise SDL_ttf. TTF_ERROR: %s", TTF_GetError());
+        }
+    }
 
-        if(SDL_GetRendererInfo(mRenderer.GetWindow().GetRenderer(), &info) < 0)
-        {
-            LogMsgf(ERROR, "failed to verify renderer's functionality. SDL_ERROR: %s", SDL_GetError());
-            exit(-1);
-        }
-        
-        if((SDL_RENDERER_TARGETTEXTURE & info.flags) != SDL_RENDERER_TARGETTEXTURE)
-        {
-            LogMsg(ERROR, "drivers does not support textures as renderer targets");
-            exit(-1);
-        }
+    Game::~Game()
+    {
+        while(!mPendingSceneCommands.empty())
+            mPendingSceneCommands.pop();
+        mSceneStack.clear();
+        if(mFontsInitialized)
+            CleanupFonts();
+        mRenderer.reset();
+        mWindow.Destroy();
+        SDL_Quit();
     }
 
     void Game::PopScene()
@@ -133,9 +138,14 @@ namespace CastEngine
         return mWindow;
     }
     
-    Renderer &Game::GetRenderer()
+    OpenGL3RenderingContext& Game::GetRenderer()
     {
-        return mRenderer;
+        return *mRenderer;
+    }
+
+    RenderingContext& Game::GetRenderingContext()
+    {
+        return *mRenderer;
     }
 
     void Game::Run()
@@ -172,7 +182,11 @@ namespace CastEngine
     {
         running = false;
 
-        CleanupFonts();
+        if(mFontsInitialized)
+        {
+            CleanupFonts();
+            mFontsInitialized = false;
+        }
     }
 
     

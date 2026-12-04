@@ -1,7 +1,7 @@
 #pragma once
 
+#include "castengine/opengl3_rendering_context.hpp"
 #include "castengine/window.hpp"
-#include "castengine/renderer.hpp"
 
 #include <vector>
 #include <queue>
@@ -17,9 +17,10 @@ namespace CastEngine
     private:
         
         Window mWindow;
-        Renderer mRenderer;
+        std::unique_ptr<OpenGL3RenderingContext> mRenderer;
         
-        bool running;
+        bool running = false;
+        bool mFontsInitialized = false;
 
         void HandleEvents();
         void Update(float dtMs);
@@ -50,10 +51,12 @@ namespace CastEngine
     public:
         
         Game();
+        ~Game();
 
         
         Window& GetWindow();
-        Renderer& GetRenderer();
+        OpenGL3RenderingContext& GetRenderer();
+        RenderingContext& GetRenderingContext();
 
         void Run();
 

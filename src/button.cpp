@@ -1,11 +1,11 @@
 #include "castengine/button.hpp"
 
 #include "castengine/window.hpp"
-#include "castengine/renderer.hpp"
+#include "castengine/rendering_context.hpp"
 #include "castengine/fonts.hpp"
 #include "castengine/logger.hpp"
 
-CastEngine::Button::Button(Window &pWnd, Renderer &pRend) : mParentWindow(pWnd),
+CastEngine::Button::Button(Window &pWnd, RenderingContext &pRend) : mParentWindow(pWnd),
     mParentRenderer(pRend), mText(nullptr)
 {
 }
@@ -26,7 +26,7 @@ CastEngine::Button::Button(Button &&other) noexcept :
 
 CastEngine::Button &CastEngine::Button::operator=(Button &&other) noexcept
 {
-    if(mParentWindow != other.mParentWindow || mParentRenderer != other.mParentRenderer)
+    if(&mParentWindow != &other.mParentWindow || &mParentRenderer != &other.mParentRenderer)
     {
         LogMsg(ERROR, "trying to move button created on a different renderer");
         exit(-1);
@@ -101,21 +101,11 @@ void CastEngine::Button::HandleEvent(const SDL_Event &e)
 void CastEngine::Button::Draw()
 {
 
-    SDL_SetRenderDrawBlendMode(mParentRenderer.GetWindow().GetRenderer(), SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(mParentRenderer.GetWindow().GetRenderer(), 
-        mBackgroundColour.r, 
-        mBackgroundColour.g, 
-        mBackgroundColour.b, 
-        mBackgroundColour.a
-    );
-
-
-    SDL_RenderFillRect(mParentRenderer.GetWindow().GetRenderer(), &mPos);
+    mParentRenderer.RenderFilledRect(mPos, mBackgroundColour);
     if(mText)
     {
         mParentRenderer.RenderTexture(*mText, {0, 0, static_cast<int>(mText->GetWidth()), static_cast<int>(mText->GetHeight())}, mPos);
     }
-    SDL_SetRenderDrawBlendMode(mParentRenderer.GetWindow().GetRenderer(), SDL_BLENDMODE_NONE);    
 }
 
 void CastEngine::Button::Destroy()

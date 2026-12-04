@@ -5,7 +5,7 @@
 namespace CastEngine
 {
     class IWorld;
-    class Renderer;
+    class RenderingContext;
     class Entity
     {
 
@@ -27,12 +27,12 @@ namespace CastEngine
         virtual ~Entity() = default;
 
         virtual void Update(float dtMs) = 0;
-        virtual void Draw(Renderer& render) = 0;
+        virtual void Draw(RenderingContext& render) = 0;
         
         inline bool IsAlive() const { return mAlive; }
         inline void Destroy() { mAlive = false; }
 
-        virtual void OnCollision(Entity& other) {}
+        virtual void OnCollision(Entity& other) {(void)other;}
 
         // resolves wall collision with map in the world
         void AttemptMove(vec2d newPos);

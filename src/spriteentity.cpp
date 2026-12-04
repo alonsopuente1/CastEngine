@@ -1,11 +1,10 @@
 #include "castengine/spriteentity.hpp"
 
-#include "castengine/texture.hpp"
-#include "castengine/renderer.hpp"
+#include "castengine/rendering_context.hpp"
 
 namespace CastEngine
 {
-    void SpriteEntity::Draw(Renderer& render) 
+    void SpriteEntity::Draw(RenderingContext& render) 
     {
         if(mTex)
             render.RenderSprite(mTex, mPos);

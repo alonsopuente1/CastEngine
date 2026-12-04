@@ -5,7 +5,7 @@ typedef union SDL_Event SDL_Event;
 namespace CastEngine
 {
     class Game;
-    class Renderer;
+    class RenderingContext;
     class Window;
 
     /// @brief scene class interface to implement own scenes
@@ -15,7 +15,7 @@ namespace CastEngine
 
         Game& mParentGame;
 
-        Renderer& mRenderer;
+        RenderingContext& mRenderer;
         Window& mWindow;
         
     public:

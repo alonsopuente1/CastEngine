@@ -5,7 +5,7 @@
 namespace CastEngine
 {
 
-    Texture* TextureBank::operator[] (int i )
+    ITexture* TextureBank::operator[] (int i )
     {
         try
         {
@@ -19,7 +19,7 @@ namespace CastEngine
         
     }
 
-    Texture* TextureBank::operator[](const std::string &str)
+    ITexture* TextureBank::operator[](const std::string &str)
     {
         if(str.empty())
             return nullptr;
@@ -48,11 +48,11 @@ namespace CastEngine
         }
     }
 
-    void TextureBank::RemoveByTex(const Texture &pTex)
+    void TextureBank::RemoveByTex(const ITexture &pTex)
     {
         for(size_t i = 0; i < mTextures.size(); i++)
         {
-            if(mTextures[i]->GetTexture() == pTex.GetTexture())
+            if(mTextures[i].get() == &pTex)
             {
                 mTextures.erase(mTextures.begin() + i);
                 return;
@@ -60,15 +60,15 @@ namespace CastEngine
         }
     }
     
-    Texture* TextureBank::PushTexture(Texture &&tex)
+    ITexture* TextureBank::PushTexture(std::unique_ptr<ITexture> tex)
     {
-        if(!tex.IsInitialised())
+        if(!tex || !tex->IsInitialised())
         {
             LogMsg(WARN, "attempting to push empty texture to texbank");
             return nullptr;
         }
 
-        mTextures.emplace_back(std::make_unique<Texture>(std::move(tex)));
+        mTextures.emplace_back(std::move(tex));
         return mTextures.back().get();
     }
 };

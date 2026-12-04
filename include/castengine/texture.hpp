@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
+#include "castengine/render_texture.hpp"
 
 /* texture.hpp
 
@@ -19,7 +20,7 @@ namespace CastEngine
 
     /// @brief texture class for handling textures in the engine
     /// MUST be created with a window
-    class Texture 
+    class Texture : public ITexture
     {
 
     public:
@@ -45,10 +46,10 @@ namespace CastEngine
 
     public:
         
-        union Colour
+        struct Colour
         {
-            uint32_t val;
-            SDL_PixelFormatEnum format;
+            uint32_t val = 0;
+            SDL_PixelFormatEnum format = static_cast<SDL_PixelFormatEnum>(0);
         };
 
         /// @brief textures have to be attached to a window
@@ -78,23 +79,23 @@ namespace CastEngine
 
         /// @brief getter method for width
         /// @return width of texture (0 if no texture loaded)
-        uint32_t GetWidth() const;
+        uint32_t GetWidth() const override;
         /// @brief getter method for height
         /// @return height of texture (0 if no texture loaded)
-        uint32_t GetHeight() const;
+        uint32_t GetHeight() const override;
 
         /// @brief sets the name of texture
         /// @param newName name to set to the texture
         /// @return 
-        void SetTextureName(const std::string& newName);
-        const std::string& GetTextureName() const;
+        void SetTextureName(const std::string& newName) override;
+        const std::string& GetTextureName() const override;
 
         /// @brief destroys the texture but keeps window attached
-        void Destroy();
+        void Destroy() override;
         
         /// @brief returns if texture exists or not
         /// @return true if does exist, false if not
-        bool IsInitialised() const;
+        bool IsInitialised() const override;
 
         
         /// @brief getter method for internal SDL texture
@@ -102,6 +103,7 @@ namespace CastEngine
         SDL_Texture* GetTexture() const;
         
         CPUTexture& GetCPUTexture() { return mCPUData; }
+        const CPUTexture& GetCPUTexture() const { return mCPUData; }
 
         /// @brief loads a texture from image file. replaces any existing texture
         /// @param filePath path to image file
@@ -116,18 +118,16 @@ namespace CastEngine
         bool LockTexture(const SDL_Rect *rect, void **pixels, int *pitch);
         void UnlockTexture();
 
-        /// @brief copies the pixel data into internal CPU data
-        void SyncTextureToCPU();
+        /// @brief uploads the internal CPU pixel data to the SDL texture
+        bool SyncTextureToCPU();
 
         /// @brief takes a snapshot of the GPU texture and copies it into
-        /// @brief CPU storage. format will match the GPU texture format
+        /// @brief CPU storage in SDL_PIXELFORMAT_RGBA8888 format
         /// @warning this method is expensive, use wisely
         bool TextureCPUSnapshot();
 
-        /// @warning function expects for LockSurface to have been called before this 
         Colour GetColour(int x, int y) const;
-        /// @brief sets COLOUR to position X Y in surface. call SyncTextureToSurface to update GPU texture
-        /// @warning function expects for LockSurface to have been called before this
+        /// @brief sets COLOUR at position X Y in CPU storage
         bool SetColour(Colour colour, int x, int y);
 
         /// @brief converts the format of the values in 'pixels' to chosen format. assumes 'pixels

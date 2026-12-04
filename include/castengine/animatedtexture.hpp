@@ -8,8 +8,8 @@
 namespace CastEngine
 {
 
-    class Texture;
-    class Renderer;
+    class ITexture;
+    class RenderingContext;
     class AnimatedTexture
     {
     public:
@@ -24,9 +24,9 @@ namespace CastEngine
 
     private:
 
-        Renderer& mRender;
+        RenderingContext& mRender;
 
-        std::vector<Texture*> mAnimatedTexture;
+        std::vector<ITexture*> mAnimatedTexture;
 
         // time for ONE FRAME to finish in milliseconds
         int mFrameTime = FPS30;
@@ -41,7 +41,7 @@ namespace CastEngine
         
     public:
 
-        AnimatedTexture(Renderer& parentRender) : mRender(parentRender) {}
+        AnimatedTexture(RenderingContext& parentRender) : mRender(parentRender) {}
         ~AnimatedTexture() { Destroy(); }
 
         // move assignment and constructors
@@ -97,7 +97,7 @@ namespace CastEngine
         bool IsStopped() const;
         bool HasFinished() const;
 
-        Texture* GetTexture() const;
+        ITexture* GetTexture() const;
         
         inline bool IsInitialised() const { return !mAnimatedTexture.empty(); }
     };
