@@ -7,6 +7,6 @@ namespace CastEngine
     void SpriteEntity::Draw(RenderingContext& render) 
     {
         if(mTex)
-            render.RenderSprite(mTex, mPos);
+            render.RenderSprite(mTex, mPos, mScale);
     }
 }

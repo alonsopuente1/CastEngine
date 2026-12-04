@@ -11,6 +11,7 @@ namespace CastEngine
     private:
 
         ITexture* mTex = nullptr;
+        float mScale = 1.f;
 
     public:
 
@@ -20,5 +21,8 @@ namespace CastEngine
 
         inline void SetTexture(ITexture* tex) { mTex = tex; }
         inline ITexture* GetTexture() { return mTex; }
+
+        inline void SetScale(float scale) { mScale = scale; }
+        inline float GetScale() const { return mScale; }
     };
 }
