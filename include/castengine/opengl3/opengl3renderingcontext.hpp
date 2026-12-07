@@ -22,7 +22,6 @@ namespace CastEngine
         OpenGL3RenderingContext(const OpenGL3RenderingContext&) = delete;
         OpenGL3RenderingContext& operator=(const OpenGL3RenderingContext&) = delete;
 
-        void ResetDepthBuffer() override;
         void SetCamera(const Camera& cam) override;
         void SetCamera(const Camera* cam) override;
 
@@ -42,7 +41,6 @@ namespace CastEngine
         void RenderTexturedFloor(const ITexture& floorTex, const vec3d& floorPos,
                                  const vec2d& floorStep) override;
         bool RenderFilledRect(const SDL_Rect& rect, SDL_Color colour) override;
-        void ApplyLighting() override;
         void ClearScreen(const SDL_Color& colour) override;
         void Present() override;
         void Destroy() override;
@@ -76,7 +74,6 @@ namespace CastEngine
         int mUseTextureUniform = -1;
         int mViewProjectionUniform = -1;
         int mUseWorldProjectionUniform = -1;
-        std::vector<float> mDepthBuffer;
 
         bool CreatePipeline();
         bool DrawVertices(const std::vector<Vertex>& vertices, unsigned int mode,

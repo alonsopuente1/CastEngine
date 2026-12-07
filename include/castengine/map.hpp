@@ -66,6 +66,7 @@ namespace CastEngine
         inline int GetWidth() const { return mWidth; }
         inline int GetHeight() const { return mHeight; }
 
+        float SweepY(const vec3d& minimum, const vec3d& maximum, float dy) const;
 
         struct RayCastDesc
         {

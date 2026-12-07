@@ -45,6 +45,38 @@ namespace CastEngine
         return false;
     }
 
+    float Map::SweepY(const vec3d& minimum, const vec3d& maximum, float dy) const
+    {
+        if(dy == 0.f)
+            return 0.f;
+
+        float nearestDistance = std::numeric_limits<float>::max();
+        for(const Cube& cube : mCubes)
+        {
+            const vec3d cubeMinimum = cube.position - cube.size * 0.5f;
+            const vec3d cubeMaximum = cube.position + cube.size * 0.5f;
+
+            if(minimum.x < cubeMaximum.x && maximum.x > cubeMinimum.x
+                && minimum.z < cubeMaximum.z && maximum.z > cubeMinimum.z)
+            {
+                if(dy > 0.f)
+                {
+                    float distance = cubeMinimum.y - maximum.y;
+                    if(distance >= 0.f && distance < nearestDistance)
+                        nearestDistance = distance;
+                }
+                else
+                {
+                    float distance = cubeMaximum.y - minimum.y;
+                    if(distance <= 0.f && distance > nearestDistance)
+                        nearestDistance = distance;
+                }
+            }
+        }
+
+        return nearestDistance;
+    }
+
     bool Map::RayCast(const vec3d& origin, vec3d direction, RayHit& hit) const
     {
         direction.Normalise();
@@ -174,7 +206,7 @@ namespace CastEngine
                         if(textureIndex > 0)
                         {
                             mCubes.push_back({
-                                {static_cast<float>(x) + 0.5f, 0.5f,
+                                {static_cast<float>(x) + 0.5f, 0.5f, 
                                  static_cast<float>(y) + 0.5f},
                                 {1.f, 1.f, 1.f}, textureIndex, x, y
                             });
@@ -245,6 +277,8 @@ namespace CastEngine
             LogMsgf(ERROR, "unrecognised token in map file on line %i. token: '%s'", lineNum, firstToken.c_str());
             return false;
         }
+
+        mCubes.push_back({{mWidth * 0.5f, -0.5f, mHeight * 0.5f}, {static_cast<float>(mWidth), 1.f, static_cast<float>(mHeight)}, 1, -1, -1});
 
         file.close();
         args.success = true;

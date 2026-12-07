@@ -399,7 +399,6 @@ namespace CastEngine
         glDisable(GL_DEPTH_TEST);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        ResetDepthBuffer();
     }
 
     OpenGL3RenderingContext::~OpenGL3RenderingContext()
@@ -469,13 +468,6 @@ namespace CastEngine
             return false;
         }
         return true;
-    }
-
-    void OpenGL3RenderingContext::ResetDepthBuffer()
-    {
-        const int width = mWindow.GetWidth();
-        mDepthBuffer.assign(static_cast<size_t>(std::max(width, 0)),
-                            std::numeric_limits<float>::max());
     }
 
     void OpenGL3RenderingContext::SetCamera(const Camera& cam)
@@ -816,7 +808,6 @@ namespace CastEngine
             || !std::isfinite(position.x) || !std::isfinite(position.y)
             || !std::isfinite(position.z))
             return;
-        ResetDepthBuffer();
         glDepthMask(GL_TRUE);
         const std::array<float, 16> viewProjection =
             BuildViewProjection(position, direction, fov,
@@ -893,21 +884,8 @@ namespace CastEngine
         }
 
         for(const auto& batch : wallBatches)
-        {
             if(!DrawVertices(batch.second, GL_TRIANGLES, batch.first, true, &viewProjection))
                 LogMsg(ERROR, "failed to render projected map walls");
-        }
-
-            vec2d cameraPlane = horizontalDirection.GetPerpendicular();
-            cameraPlane.SetMagnitude(tanf(fov / 2.f));
-            const vec2d rayOrigin(position.x, position.z);
-            for(int x = 0; x < screenWidth; ++x)
-            {
-                const float cameraX = static_cast<float>(x) / screenWidth * 2.f - 1.f;
-                Map::RayCastDesc hit{};
-                if(map.WallRayCast(rayOrigin, horizontalDirection + cameraPlane * cameraX, hit) > 0)
-                mDepthBuffer[static_cast<size_t>(x)] = hit.perpWallDist;
-            }
     }
 
     void OpenGL3RenderingContext::RenderSolidCeilingFloor(
@@ -1023,35 +1001,7 @@ namespace CastEngine
         return true;
     }
 
-    void OpenGL3RenderingContext::ApplyLighting()
-    {
-        const int width = mWindow.GetWidth();
-        const int height = mWindow.GetHeight();
-        if(width <= 0 || height <= 0)
-            return;
-        if(mDepthBuffer.size() != static_cast<size_t>(width))
-            ResetDepthBuffer();
-
-        std::vector<Vertex> vertices;
-        vertices.reserve(static_cast<size_t>(width) * 6);
-        for(int x = 0; x < width; ++x)
-        {
-            const float ratio = std::clamp(mDepthBuffer[static_cast<size_t>(x)] / 4.f, 0.f, 1.f);
-            const Uint8 alpha = static_cast<Uint8>(ratio * 255.f);
-            if(alpha == 0)
-                continue;
-            const float a = ColourComponent(alpha);
-            vertices.insert(vertices.end(), {
-                {static_cast<float>(x), 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, a},
-                {static_cast<float>(x), static_cast<float>(height), 0.f, 0.f, 0.f, 0.f, 0.f, a},
-                {static_cast<float>(x + 1), static_cast<float>(height), 0.f, 0.f, 0.f, 0.f, 0.f, a},
-                {static_cast<float>(x), 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, a},
-                {static_cast<float>(x + 1), static_cast<float>(height), 0.f, 0.f, 0.f, 0.f, 0.f, a},
-                {static_cast<float>(x + 1), 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, a}
-            });
-        }
-        DrawVertices(vertices, GL_TRIANGLES);
-    }
+    
 
     void OpenGL3RenderingContext::ClearScreen(const SDL_Color& colour)
     {
@@ -1073,7 +1023,6 @@ namespace CastEngine
             SDL_GL_MakeCurrent(mWindow.GetWindow(), mGLContext);
         texBank.FreeAll();
         mCurrentCamera = nullptr;
-        mDepthBuffer.clear();
 
         if(mVertexBuffer)
             glDeleteBuffers(1, &mVertexBuffer);
