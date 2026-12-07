@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "castengine/vec2d.hpp"
+#include "castengine/vec3d.hpp"
 
 /* world.hpp
 
@@ -39,17 +39,10 @@ namespace CastEngine
         /// @brief function should return true if the position given is a wall in the map
         /// @param pos vector position in the map
         /// @return true if wall, false if not
-        virtual bool IsWall(vec2d& pos) = 0;
-        
-        /// @brief this function should return true when the position given is
-        /// a wall
-        /// @param x x position in the map
-        /// @param y y position in the map
-        /// @return true if it is a wall, false if not
-        virtual bool IsWall(int x, int y) = 0;
+        virtual bool IsWall(const vec3d& minimum, const vec3d& maximum) const = 0;
 
-        virtual vec2d GetPlayerPos() const = 0;
-        virtual vec2d GetPlayerDir() const = 0;
+        virtual vec3d GetPlayerPos() const = 0;
+        virtual vec3d GetPlayerDir() const = 0;
         virtual EntityManager& GetEntityManager() = 0;
     };
 

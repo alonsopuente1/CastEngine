@@ -65,7 +65,8 @@ namespace CastEngine
             ent.get()->Draw(render);   
     }
 
-    std::pair<Entity*, float> EntityManager::RayCast(vec2d origin, vec2d dir, float maxDist)
+    std::pair<Entity*, float> EntityManager::RayCast(
+        const vec3d& origin, vec3d dir, float maxDist)
     {
         dir.Normalise();
 
@@ -80,19 +81,20 @@ namespace CastEngine
             if(!rawEnt->IsAlive())
                 continue;
             
-            vec2d toEnt = rawEnt->GetPos() - origin;
+            vec3d toEnt = rawEnt->GetPos() - origin;
 
-            float t = toEnt.DotProduct(dir);
+            const float distanceAlongRay = toEnt.DotProduct(dir);
 
-            if(t <= 0.0f)
+            if(distanceAlongRay <= 0.0f || distanceAlongRay >= maxDist)
                 continue;
 
-            vec2d closestPoint = origin + (dir * t);
-            float perpDist = (closestPoint - rawEnt->GetPos()).GetMagnitude();
+            const vec3d closestPoint = origin + dir * distanceAlongRay;
+            const float perpDist = (closestPoint - rawEnt->GetPos()).GetMagnitude();
 
-            if(perpDist <= hitRadius + rawEnt->GetRadius() && t < maxDist && t < bestDist)
+            if(perpDist <= hitRadius + rawEnt->GetRadius()
+                && distanceAlongRay < bestDist)
             {
-                bestDist = perpDist;
+                bestDist = distanceAlongRay;
                 best = rawEnt;
             }
         }

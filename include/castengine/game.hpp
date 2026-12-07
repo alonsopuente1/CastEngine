@@ -1,6 +1,6 @@
 #pragma once
 
-#include "castengine/opengl3_rendering_context.hpp"
+#include "castengine/opengl3/opengl3renderingcontext.hpp"
 #include "castengine/window.hpp"
 
 #include <vector>

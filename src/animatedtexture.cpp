@@ -1,6 +1,6 @@
 #include "castengine/animatedtexture.hpp"
 
-#include "castengine/rendering_context.hpp"
+#include "castengine/renderingcontext.hpp"
 #include "castengine/util.hpp"
 #include "castengine/logger.hpp"
 

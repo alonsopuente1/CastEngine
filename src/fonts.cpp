@@ -1,7 +1,7 @@
 #include "castengine/fonts.hpp"
 
 #include "castengine/logger.hpp"
-#include "castengine/rendering_context.hpp"
+#include "castengine/renderingcontext.hpp"
 
 std::string fontPaths[64] = { "res/fonts/runescape.ttf" };
 

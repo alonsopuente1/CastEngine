@@ -2,6 +2,7 @@
 
 #include "castengine/texturebank.hpp"
 #include "castengine/vec2d.hpp"
+#include "castengine/vec3d.hpp"
 
 #include <SDL2/SDL.h>
 
@@ -33,12 +34,12 @@ namespace CastEngine
         virtual bool RenderTexture(const ITexture& tex, SDL_Rect src, SDL_Rect dst) = 0;
         virtual bool RenderCircle(SDL_Point centre, float radius, SDL_Color colour) = 0;
         virtual bool RenderFillCircle(SDL_Point centre, float radius, SDL_Color colour) = 0;
-        virtual void RenderSprite(ITexture* tex, vec2d target, float texScale = 1.f,
+        virtual void RenderSprite(ITexture* tex, vec3d target, float texScale = 1.f,
                                   float transformY = 0.f) = 0;
         virtual void RenderCameraView(const Map& map) = 0;
         virtual void RenderSolidCeilingFloor(SDL_Color topColour, SDL_Color bottomColour) = 0;
         virtual void RenderTexturedCeilingFloor() = 0;
-        virtual void RenderTexturedFloor(const ITexture& floorTex, const vec2d& floorPos,
+        virtual void RenderTexturedFloor(const ITexture& floorTex, const vec3d& floorPos,
                                          const vec2d& floorStep) = 0;
         virtual bool RenderFilledRect(const SDL_Rect& rect, SDL_Color colour) = 0;
         virtual void ApplyLighting() = 0;

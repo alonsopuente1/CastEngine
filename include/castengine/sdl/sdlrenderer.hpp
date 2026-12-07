@@ -1,6 +1,6 @@
 #pragma once
 
-#include "castengine/rendering_context.hpp"
+#include "castengine/renderingcontext.hpp"
 #include "castengine/vec2d.hpp"
 
 #include <vector>
@@ -57,7 +57,7 @@ namespace CastEngine
         /// @brief renders a sprite from the perspective of the currently set camera
         /// @warning SetCamera MUST be called before using this function, otherwise 
         /// program will seg fault.
-        void RenderSprite(ITexture* tex, vec2d target, float texScale = 1.f, float transformY = 0.f) override;
+        void RenderSprite(ITexture* tex, vec3d target, float texScale = 1.f, float transformY = 0.f) override;
 
         /// @brief renders the given map from the perspective of the camera
         /// @param map map to render
@@ -71,7 +71,7 @@ namespace CastEngine
         /// @brief renders the lower half of the view using a CPU-backed floor texture
         /// @param floorPos camera position in world coordinates
         /// @param floorStep horizontal world-coordinate step per screen pixel at unit row distance
-        void RenderTexturedFloor(const ITexture& floorTex, const vec2d& floorPos, const vec2d& floorStep) override;
+        void RenderTexturedFloor(const ITexture& floorTex, const vec3d& floorPos, const vec2d& floorStep) override;
 
         bool RenderFilledRect(const SDL_Rect& rect, SDL_Color colour) override;
         void ApplyLighting() override;

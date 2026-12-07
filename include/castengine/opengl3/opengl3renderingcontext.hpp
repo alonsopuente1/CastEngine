@@ -1,6 +1,6 @@
 #pragma once
 
-#include "castengine/rendering_context.hpp"
+#include "castengine/renderingcontext.hpp"
 
 #include <SDL2/SDL_video.h>
 
@@ -34,12 +34,12 @@ namespace CastEngine
         bool RenderTexture(const ITexture& tex, SDL_Rect src, SDL_Rect dst) override;
         bool RenderCircle(SDL_Point centre, float radius, SDL_Color colour) override;
         bool RenderFillCircle(SDL_Point centre, float radius, SDL_Color colour) override;
-        void RenderSprite(ITexture* tex, vec2d target, float texScale = 1.f,
+        void RenderSprite(ITexture* tex, vec3d target, float texScale = 1.f,
                           float transformY = 0.f) override;
         void RenderCameraView(const Map& map) override;
         void RenderSolidCeilingFloor(SDL_Color topColour, SDL_Color bottomColour) override;
         void RenderTexturedCeilingFloor() override;
-        void RenderTexturedFloor(const ITexture& floorTex, const vec2d& floorPos,
+        void RenderTexturedFloor(const ITexture& floorTex, const vec3d& floorPos,
                                  const vec2d& floorStep) override;
         bool RenderFilledRect(const SDL_Rect& rect, SDL_Color colour) override;
         void ApplyLighting() override;

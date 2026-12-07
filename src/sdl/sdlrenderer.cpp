@@ -1,4 +1,4 @@
-#include "castengine/renderer.hpp"
+#include "castengine/sdl/sdlrenderer.hpp"
 
 #include "castengine/window.hpp"
 #include "castengine/map.hpp"
@@ -6,12 +6,12 @@
 #include "castengine/entitymanager.hpp"
 #include "castengine/logger.hpp"
 #include "castengine/entity.hpp"
-#include "castengine/renderer.hpp"
-#include "castengine/texture.hpp"
+#include "castengine/sdl/sdlrenderer.hpp"
+#include "castengine/sdl/sdltexture.hpp"
 
 #include <cfloat>
 #include <limits>
-#include "castengine/renderer.hpp"
+#include "castengine/sdl/sdlrenderer.hpp"
 
 void CastEngine::SDLRenderingContext::ResetDepthBuffer()
 {
@@ -182,9 +182,9 @@ bool CastEngine::SDLRenderingContext::RenderFillCircle(SDL_Point centre, float r
     return true;
 }
 
-void CastEngine::SDLRenderingContext::RenderSprite(ITexture* tex, vec2d target, float texScale, float transformY)
+void CastEngine::SDLRenderingContext::RenderSprite(ITexture* tex, vec3d target, float texScale, float transformY)
 {
-    if(!tex || texScale <= 0.f)
+    if(!tex || !mCurrentCamera || texScale <= 0.f)
         return;
 
     auto* sdlTexture = dynamic_cast<Texture*>(tex);
@@ -194,7 +194,8 @@ void CastEngine::SDLRenderingContext::RenderSprite(ITexture* tex, vec2d target, 
         return;
     }
 
-    vec2d camToTarget = target - mCurrentCamera->GetPos();
+    const vec3d cameraPosition = mCurrentCamera->GetPos();
+    vec2d camToTarget(target.x - cameraPosition.x, target.z - cameraPosition.z);
     vec2d dir = mCurrentCamera->GetDir().Normalised();
     vec2d plane = dir.GetPerpendicular();
     
@@ -255,7 +256,8 @@ void CastEngine::SDLRenderingContext::RenderCameraView(const Map& pMap)
 
     const CastEngine::ITexture* textures[10] = { 0 };
 
-    vec2d ppos = mCurrentCamera->GetPos();
+    const vec3d cameraPosition = mCurrentCamera->GetPos();
+    vec2d ppos(cameraPosition.x, cameraPosition.z);
 
     int numTextures = static_cast<int>(sizeof(textures) / sizeof(textures[0]));
     for(int i = 0; i < numTextures; i++)
@@ -269,7 +271,7 @@ void CastEngine::SDLRenderingContext::RenderCameraView(const Map& pMap)
         vec2d rayDir = dir + (plane * cameraX);
         
         Map::RayCastDesc desc;
-        int mapVal = pMap.WallRayCast(mCurrentCamera->GetPos(), rayDir, desc);
+        int mapVal = pMap.WallRayCast(ppos, rayDir, desc);
 
         if(mapVal < 0)
             continue;
@@ -411,7 +413,8 @@ void CastEngine::SDLRenderingContext::RenderTexturedCeilingFloor()
     const vec2d rayDir0 = camDir - cameraPlane;
     const vec2d rayDir1 = camDir + cameraPlane;
     const vec2d floorStepBase = (rayDir1 - rayDir0) / static_cast<float>(screenTexW);
-    const vec2d cameraPos = mCurrentCamera->GetPos();
+    const vec3d cameraPosition = mCurrentCamera->GetPos();
+    const vec2d cameraPos(cameraPosition.x, cameraPosition.z);
 
     for(int screenTexY = screenTexH / 2 + 1; screenTexY < screenTexH; screenTexY++)
     {
@@ -443,7 +446,7 @@ void CastEngine::SDLRenderingContext::RenderTexturedCeilingFloor()
     RenderTexture(*mCeilingFloorTex, {0, 0, screenTexW, screenTexH}, {0, 0, mWindow.GetWidth(), mWindow.GetHeight()});
 }
 
-void CastEngine::SDLRenderingContext::RenderTexturedFloor(const ITexture &floorTexture, const vec2d &floorPos, const vec2d &floorStep)
+void CastEngine::SDLRenderingContext::RenderTexturedFloor(const ITexture &floorTexture, const vec3d &floorPos, const vec2d &floorStep)
 {
     if(!mCurrentCamera)
     {
@@ -505,6 +508,7 @@ void CastEngine::SDLRenderingContext::RenderTexturedFloor(const ITexture &floorT
     if(!std::isfinite(fov) || fov <= 0.0f || fov >= static_cast<float>(M_PI)
         || cameraDirection.GetMagnitude() == 0.0f
         || !std::isfinite(floorPos.x) || !std::isfinite(floorPos.y)
+        || !std::isfinite(floorPos.z)
         || !std::isfinite(floorStep.x) || !std::isfinite(floorStep.y))
     {
         LogMsg(ERROR, "invalid camera or floor projection parameters");
@@ -514,13 +518,14 @@ void CastEngine::SDLRenderingContext::RenderTexturedFloor(const ITexture &floorT
     vec2d cameraPlane = cameraDirection.GetPerpendicular();
     cameraPlane.SetMagnitude(tanf(fov / 2.0f));
     const vec2d rayDir0 = cameraDirection - cameraPlane;
+    const vec2d floorPlanePosition(floorPos.x, floorPos.z);
 
     for(int screenY = floorStartY; screenY < screenTexH; screenY++)
     {
         const int distanceFromHorizon = screenY - screenTexH / 2;
         const float rowDistance = (0.5f * screenTexH) / distanceFromHorizon;
         const vec2d rowStep = floorStep * rowDistance;
-        vec2d worldPos = floorPos + rayDir0 * rowDistance;
+        vec2d worldPos = floorPlanePosition + rayDir0 * rowDistance;
 
         for(int screenX = 0; screenX < screenTexW; screenX++)
         {

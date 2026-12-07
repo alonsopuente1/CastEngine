@@ -1,6 +1,6 @@
 #pragma once
 
-#include "castengine/vec2d.hpp"
+#include "castengine/vec3d.hpp"
 
 namespace CastEngine
 {
@@ -13,11 +13,12 @@ namespace CastEngine
 
         IWorld& mWorld;
         
-        vec2d mAcc = vec2d(0.f);
-        vec2d mVel = vec2d(0.f);
-        vec2d mPos = vec2d(0.f);
+        vec3d mAcc{};
+        vec3d mVel{};
+        vec3d mPos{};
 
         float mRadius = 0.3f;
+        float mHalfHeight = 0.5f;
 
         bool mAlive = true;
 
@@ -35,23 +36,25 @@ namespace CastEngine
         virtual void OnCollision(Entity& other) {(void)other;}
 
         // resolves wall collision with map in the world
-        void AttemptMove(vec2d newPos);
+        void AttemptMove(const vec3d& newPos);
 
         // transform
-        inline void AddPos(const vec2d& pos) { mPos += pos; }
-        inline void SetPos(const vec2d& pos) { mPos = pos; }
-        inline const vec2d& GetPos() const { return mPos; }
+        inline void AddPos(const vec3d& pos) { mPos += pos; }
+        inline void SetPos(const vec3d& pos) { mPos = pos; }
+        inline const vec3d& GetPos() const { return mPos; }
 
-        inline void AddVel(const vec2d& vel) { mVel += vel; }
-        inline void SetVel(const vec2d& vel) { mVel = vel; }
-        inline const vec2d& GetVel() const { return mVel; }
+        inline void AddVel(const vec3d& vel) { mVel += vel; }
+        inline void SetVel(const vec3d& vel) { mVel = vel; }
+        inline const vec3d& GetVel() const { return mVel; }
 
-        inline void AddAcc(const vec2d& acc) { mAcc += acc; }
-        inline void SetAcc(const vec2d& acc) { mAcc = acc; }
-        inline const vec2d& GetAcc() const { return mAcc; }
+        inline void AddAcc(const vec3d& acc) { mAcc += acc; }
+        inline void SetAcc(const vec3d& acc) { mAcc = acc; }
+        inline const vec3d& GetAcc() const { return mAcc; }
 
         inline float GetRadius() const { return mRadius; }
         inline void SetRadius(const float& newRadius) { mRadius = newRadius; }
+        inline float GetHalfHeight() const { return mHalfHeight; }
+        inline void SetHalfHeight(float halfHeight) { mHalfHeight = halfHeight; }
     };
 
     template <typename T>

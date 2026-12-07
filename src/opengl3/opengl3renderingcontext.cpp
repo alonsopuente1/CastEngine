@@ -2,7 +2,7 @@
 #include <SDL2/SDL_opengl.h>
 #include <SDL2/SDL_image.h>
 
-#include "castengine/opengl3_rendering_context.hpp"
+#include "castengine/opengl3/opengl3renderingcontext.hpp"
 
 #include "castengine/camera.hpp"
 #include "castengine/logger.hpp"
@@ -320,10 +320,9 @@ namespace
 
     constexpr float CameraNearPlane = 0.05f;
     constexpr float CameraFarPlane = 1000.f;
-    constexpr float CameraHeight = 0.5f;
-
-    std::array<float, 16> BuildViewProjection(const vec2d& position,
-                                               const vec2d& direction, float fov, float pitch)
+    std::array<float, 16> BuildViewProjection(const vec3d& position,
+                                               const vec2d& direction, float fov, float pitch,
+                                               float aspectRatio)
     {
         const vec2d right(direction.y, -direction.x);
         const float sinPitch = std::sin(pitch);
@@ -337,16 +336,17 @@ namespace
         view[6] = -sinPitch;
         view[9] = -sinPitch * direction.y;
         view[10] = -cosPitch * direction.y;
-        view[12] = -(right.x * position.x + right.y * position.y);
-        view[13] = sinPitch * (direction.x * position.x + direction.y * position.y)
-                 - cosPitch * CameraHeight;
-        view[14] = cosPitch * (direction.x * position.x + direction.y * position.y)
-                 + sinPitch * CameraHeight;
+        view[12] = -(right.x * position.x + right.y * position.z);
+        view[13] = sinPitch * (direction.x * position.x + direction.y * position.z)
+             - cosPitch * position.y;
+        view[14] = cosPitch * (direction.x * position.x + direction.y * position.z)
+             + sinPitch * position.y;
         view[15] = 1.f;
 
         std::array<float, 16> projection{};
-        projection[0] = 1.f / tanf(fov / 2.f);
-        projection[5] = 1.f;
+        const float focalLength = 1.f / tanf(fov / 2.f);
+        projection[0] = focalLength;
+        projection[5] = focalLength * aspectRatio;
         projection[10] = -(CameraFarPlane + CameraNearPlane)
                        / (CameraFarPlane - CameraNearPlane);
         projection[11] = -1.f;
@@ -731,9 +731,10 @@ namespace CastEngine
     }
 
     void OpenGL3RenderingContext::RenderSprite(
-        ITexture* tex, vec2d target, float texScale, float transformY)
+        ITexture* tex, vec3d target, float texScale, float transformY)
     {
-        if(!tex || !mCurrentCamera || !std::isfinite(texScale) || texScale <= 0.f)
+        if(!tex || !mCurrentCamera || !std::isfinite(texScale) || texScale <= 0.f
+            || !std::isfinite(transformY))
             return;
 
         const auto* glTexture = dynamic_cast<const OpenGLTexture*>(tex);
@@ -743,71 +744,54 @@ namespace CastEngine
             return;
         }
 
-        const vec2d camToTarget = target - mCurrentCamera->GetPos();
-        const vec2d direction = mCurrentCamera->GetDir().Normalised();
-        vec2d plane = direction.GetPerpendicular();
-        plane.SetMagnitude(tanf(mCurrentCamera->GetFOV() / 2.f));
-        const float determinant = plane.x * direction.y - direction.x * plane.y;
-        if(determinant == 0.f || !std::isfinite(determinant))
-            return;
-
-        const float inverseDeterminant = 1.f / determinant;
-        const vec2d transform = {
-            inverseDeterminant * (direction.y * camToTarget.x - direction.x * camToTarget.y),
-            inverseDeterminant * (-plane.y * camToTarget.x + plane.x * camToTarget.y)
-        };
-        if(transform.y <= 0.f || !std::isfinite(transform.y))
-            return;
-
         const int screenWidth = mWindow.GetWidth();
         const int screenHeight = mWindow.GetHeight();
-        if(screenWidth <= 0 || screenHeight <= 0)
+        const float textureWidth = static_cast<float>(tex->GetWidth());
+        const float textureHeight = static_cast<float>(tex->GetHeight());
+        if(screenWidth <= 0 || screenHeight <= 0 || textureWidth <= 0.f
+            || textureHeight <= 0.f || !std::isfinite(target.x) || !std::isfinite(target.y)
+            || !std::isfinite(target.z))
             return;
 
-        const int spriteScreenX = static_cast<int>(
-            (screenWidth / 2.f) * (1.f + transform.x / transform.y));
-        const int spriteHeight = std::max(
-            1, static_cast<int>(std::abs(screenHeight / transform.y) * texScale));
-        const int spriteWidth = std::max(
-            1, static_cast<int>(static_cast<float>(tex->GetWidth()) / tex->GetHeight()
-                                * spriteHeight));
-        const int drawStartX = -spriteWidth / 2 + spriteScreenX;
-        const int drawEndX = drawStartX + spriteWidth;
-        const int drawStartY = -spriteHeight / 2 + screenHeight / 2
-                             + static_cast<int>(transformY / transform.y);
+        const vec3d cameraPosition = mCurrentCamera->GetPos();
+        const vec2d camToTarget(target.x - cameraPosition.x, target.z - cameraPosition.z);
+        const vec2d direction = mCurrentCamera->GetDir().Normalised();
+        const float forwardDistance = camToTarget.DotProduct(direction);
+        if(direction.GetMagnitude() == 0.f || !std::isfinite(forwardDistance)
+            || forwardDistance <= CameraNearPlane)
+            return;
 
-        if(mDepthBuffer.size() != static_cast<size_t>(screenWidth))
-            ResetDepthBuffer();
+        const float spriteHeight = texScale;
+        const float spriteWidth = spriteHeight * textureWidth / textureHeight;
+        const float halfWidth = spriteWidth * 0.5f;
+        const float bottom = target.y + transformY - spriteHeight * 0.5f;
+        const float top = bottom + spriteHeight;
+        if(!std::isfinite(halfWidth) || !std::isfinite(bottom) || !std::isfinite(top))
+            return;
+
+        const vec2d right = direction.GetPerpendicular().Normalised();
+        const vec2d targetPlane(target.x, target.z);
+        const vec2d leftPosition = targetPlane - right * halfWidth;
+        const vec2d rightPosition = targetPlane + right * halfWidth;
+        const std::array<float, 16> viewProjection = BuildViewProjection(
+            cameraPosition, direction, mCurrentCamera->GetFOV(),
+            mCurrentCamera->GetPitch(),
+            static_cast<float>(screenWidth) / static_cast<float>(screenHeight));
         std::vector<Vertex> vertices;
-        std::vector<int> visibleColumns;
-        vertices.reserve(static_cast<size_t>(std::min(spriteWidth, screenWidth)) * 6);
-        for(int x = std::max(drawStartX, 0); x < std::min(drawEndX, screenWidth); ++x)
+        vertices.reserve(6);
+        const auto appendVertex = [&](const vec2d& position, float height, float u, float v)
         {
-            if(transform.y >= mDepthBuffer[static_cast<size_t>(x)])
-                continue;
-            const int texX = std::clamp(
-                (x - drawStartX) * static_cast<int>(tex->GetWidth()) / spriteWidth,
-                0, static_cast<int>(tex->GetWidth()) - 1);
-            const float u0 = static_cast<float>(texX) / tex->GetWidth();
-            const float u1 = static_cast<float>(texX + 1) / tex->GetWidth();
-            const float top = static_cast<float>(drawStartY);
-            const float bottom = top + spriteHeight;
-            vertices.insert(vertices.end(), {
-                {static_cast<float>(x), top, u0, 0.f, 1.f, 1.f, 1.f, 1.f},
-                {static_cast<float>(x), bottom, u0, 1.f, 1.f, 1.f, 1.f, 1.f},
-                {static_cast<float>(x + 1), bottom, u1, 1.f, 1.f, 1.f, 1.f, 1.f},
-                {static_cast<float>(x), top, u0, 0.f, 1.f, 1.f, 1.f, 1.f},
-                {static_cast<float>(x + 1), bottom, u1, 1.f, 1.f, 1.f, 1.f, 1.f},
-                {static_cast<float>(x + 1), top, u1, 0.f, 1.f, 1.f, 1.f, 1.f}
-            });
-            visibleColumns.push_back(x);
-        }
+            vertices.push_back({0.f, 0.f, u, v, 1.f, 1.f, 1.f, 1.f,
+                                position.x, height, position.y});
+        };
+        appendVertex(leftPosition, bottom, 0.f, 1.f);
+        appendVertex(rightPosition, bottom, 1.f, 1.f);
+        appendVertex(rightPosition, top, 1.f, 0.f);
+        appendVertex(leftPosition, bottom, 0.f, 1.f);
+        appendVertex(rightPosition, top, 1.f, 0.f);
+        appendVertex(leftPosition, top, 0.f, 0.f);
 
-        if(DrawVertices(vertices, GL_TRIANGLES, glTexture->GetHandle()))
-        {
-            for(const int x : visibleColumns)
-                mDepthBuffer[static_cast<size_t>(x)] = transform.y;
-        }
+        DrawVertices(vertices, GL_TRIANGLES, glTexture->GetHandle(), true, &viewProjection);
     }
 
     void OpenGL3RenderingContext::RenderCameraView(const Map& map)
@@ -819,187 +803,89 @@ namespace CastEngine
         }
         const int screenWidth = mWindow.GetWidth();
         const int screenHeight = mWindow.GetHeight();
-        const int mapWidth = map.GetWidth();
-        const int mapHeight = map.GetHeight();
         const float fov = mCurrentCamera->GetFOV();
         const vec2d direction = mCurrentCamera->GetDir().Normalised();
-        const vec2d position = mCurrentCamera->GetPos();
-        if(screenWidth <= 0 || screenHeight <= 0 || mapWidth <= 0 || mapHeight <= 0
+        const vec3d position = mCurrentCamera->GetPos();
+        if(screenWidth <= 0 || screenHeight <= 0
             || !std::isfinite(fov) || fov <= 0.f || fov >= static_cast<float>(M_PI)
             || direction.GetMagnitude() == 0.f
-            || !std::isfinite(position.x) || !std::isfinite(position.y))
+            || !std::isfinite(position.x) || !std::isfinite(position.y)
+            || !std::isfinite(position.z))
             return;
-        const float focalX = 1.f / tanf(fov / 2.f);
         ResetDepthBuffer();
         glDepthMask(GL_TRUE);
-        const vec2d right(direction.y, -direction.x);
         const std::array<float, 16> viewProjection =
-            BuildViewProjection(position, direction, fov, mCurrentCamera->GetPitch());
-
-        struct WallVertex
-        {
-            float x;
-            float y;
-            float z;
-            float u;
-            float v;
-        };
-
+            BuildViewProjection(position, direction, fov, mCurrentCamera->GetPitch(),
+                                static_cast<float>(screenWidth) / screenHeight);
         std::map<GLuint, std::vector<Vertex>> wallBatches;
-        const auto appendFace = [&](const OpenGLTexture& texture, vec2d start, vec2d end,
-                                    bool flipU)
+        const auto appendFace = [&](const OpenGLTexture& texture,
+                                    const std::array<vec3d, 4>& points)
         {
-            const float startU = flipU ? 1.f : 0.f;
-            const float endU = flipU ? 0.f : 1.f;
-            std::vector<WallVertex> polygon = {
-                {start.x, 0.f, start.y, startU, 1.f},
-                {end.x, 0.f, end.y, endU, 1.f},
-                {end.x, 1.f, end.y, endU, 0.f},
-                {start.x, 1.f, start.y, startU, 0.f}
-            };
-
-            const auto cameraDepth = [&](const WallVertex& vertex)
-            {
-                return (vertex.x - position.x) * direction.x
-                     + (vertex.z - position.y) * direction.y;
-            };
-            std::vector<WallVertex> clipped;
-            clipped.reserve(polygon.size() + 2);
-            for(size_t i = 0; i < polygon.size(); ++i)
-            {
-                const WallVertex& current = polygon[i];
-                const WallVertex& next = polygon[(i + 1) % polygon.size()];
-                const float currentDepth = cameraDepth(current);
-                const float nextDepth = cameraDepth(next);
-                const bool currentInside = currentDepth >= CameraNearPlane;
-                const bool nextInside = nextDepth >= CameraNearPlane;
-
-                if(currentInside)
-                    clipped.push_back(current);
-                if(currentInside != nextInside)
-                {
-                    const float t = (CameraNearPlane - currentDepth) / (nextDepth - currentDepth);
-                    clipped.push_back({
-                        current.x + (next.x - current.x) * t,
-                        current.y + (next.y - current.y) * t,
-                        current.z + (next.z - current.z) * t,
-                        current.u + (next.u - current.u) * t,
-                        current.v + (next.v - current.v) * t
-                    });
-                }
-            }
-            if(clipped.size() < 3)
-                return;
-
+            const std::array<std::array<float, 2>, 4> texCoords = {{
+                {{0.f, 1.f}}, {{1.f, 1.f}}, {{1.f, 0.f}}, {{0.f, 0.f}}
+            }};
             std::vector<Vertex>& vertices = wallBatches[texture.GetHandle()];
-            const auto appendVertex = [&](const WallVertex& point)
+            const auto appendVertex = [&](size_t index)
             {
-                vertices.push_back({
-                    0.f, 0.f, point.u, point.v,
-                    1.f, 1.f, 1.f, 1.f,
-                    point.x, point.y, point.z
-                });
+                vertices.push_back({0.f, 0.f, texCoords[index][0], texCoords[index][1],
+                                    1.f, 1.f, 1.f, 1.f,
+                                    points[index].x, points[index].y, points[index].z});
             };
-            for(size_t i = 1; i + 1 < clipped.size(); ++i)
-            {
-                appendVertex(clipped[0]);
-                appendVertex(clipped[i]);
-                appendVertex(clipped[i + 1]);
-            }
-
-            WallVertex depthStart = polygon[0];
-            WallVertex depthEnd = polygon[1];
-            float startDepth = cameraDepth(depthStart);
-            float endDepth = cameraDepth(depthEnd);
-            if(startDepth < CameraNearPlane && endDepth < CameraNearPlane)
-                return;
-            if(startDepth < CameraNearPlane)
-            {
-                const float t = (CameraNearPlane - startDepth) / (endDepth - startDepth);
-                depthStart.x += (depthEnd.x - depthStart.x) * t;
-                depthStart.z += (depthEnd.z - depthStart.z) * t;
-                startDepth = CameraNearPlane;
-            }
-            if(endDepth < CameraNearPlane)
-            {
-                const float t = (CameraNearPlane - endDepth) / (startDepth - endDepth);
-                depthEnd.x += (depthStart.x - depthEnd.x) * t;
-                depthEnd.z += (depthStart.z - depthEnd.z) * t;
-                endDepth = CameraNearPlane;
-            }
-
-            const auto projectX = [&](const WallVertex& vertex, float depth)
-            {
-                const float cameraX = (vertex.x - position.x) * right.x
-                                    + (vertex.z - position.y) * right.y;
-                return screenWidth * 0.5f
-                     + cameraX * (screenWidth * 0.5f * focalX) / depth;
-            };
-            const float screenX0 = projectX(depthStart, startDepth);
-            const float screenX1 = projectX(depthEnd, endDepth);
-            if(!std::isfinite(screenX0) || !std::isfinite(screenX1)
-                || std::abs(screenX1 - screenX0) < 0.0001f)
-                return;
-
-            const float minScreenX = std::clamp(std::min(screenX0, screenX1) - 0.5f,
-                                                0.f, static_cast<float>(screenWidth - 1));
-            const float maxScreenX = std::clamp(std::max(screenX0, screenX1) - 0.5f,
-                                                0.f, static_cast<float>(screenWidth - 1));
-            const int firstX = static_cast<int>(std::ceil(minScreenX));
-            const int lastX = static_cast<int>(std::floor(maxScreenX));
-            for(int x = firstX; x <= lastX; ++x)
-            {
-                const float t = (x + 0.5f - screenX0) / (screenX1 - screenX0);
-                if(t < 0.f || t > 1.f)
-                    continue;
-                const float inverseDepth = (1.f - t) / startDepth + t / endDepth;
-                if(inverseDepth > 0.f)
-                    mDepthBuffer[static_cast<size_t>(x)] = std::min(
-                        mDepthBuffer[static_cast<size_t>(x)], 1.f / inverseDepth);
-            }
+            appendVertex(0);
+            appendVertex(1);
+            appendVertex(2);
+            appendVertex(0);
+            appendVertex(2);
+            appendVertex(3);
         };
 
-        const auto getWallTexture = [&](int value) -> const OpenGLTexture*
+        const auto cellIsEmpty = [&](int x, int z)
         {
-            const int textureIndex = value - 1;
-            if(textureIndex < 0 || static_cast<size_t>(textureIndex) >= texBank.BankSize())
-                return nullptr;
+            return map.GetCellValue(x, z) <= 0;
+        };
+
+        for(const Map::Cube& cube : map.GetCubes())
+        {
+            const size_t textureIndex = static_cast<size_t>(cube.textureIndex - 1);
+            if(cube.textureIndex <= 0 || textureIndex >= texBank.BankSize())
+                continue;
             const auto* texture = dynamic_cast<const OpenGLTexture*>(texBank[textureIndex]);
             if(!texture || !texture->IsInitialised())
-                LogMsg(ERROR, "map wall texture is missing or belongs to another backend");
-            return texture;
-        };
-        const auto cellAt = [&](int x, int y)
-        {
-            if(x < 0 || x >= mapWidth || y < 0 || y >= mapHeight)
-                return -1;
-            return map[y * mapWidth + x];
-        };
-
-        for(int y = 0; y < mapHeight; ++y)
-        {
-            for(int x = 0; x < mapWidth; ++x)
             {
-                const int value = map[y * mapWidth + x];
-                if(value <= 0)
-                    continue;
-                const OpenGLTexture* texture = getWallTexture(value);
-                if(!texture)
-                    continue;
-
-                if(cellAt(x - 1, y) <= 0 && position.x < x)
-                    appendFace(*texture, {static_cast<float>(x), static_cast<float>(y + 1)},
-                               {static_cast<float>(x), static_cast<float>(y)}, false);
-                if(cellAt(x + 1, y) <= 0 && position.x > x + 1)
-                    appendFace(*texture, {static_cast<float>(x + 1), static_cast<float>(y)},
-                               {static_cast<float>(x + 1), static_cast<float>(y + 1)}, true);
-                if(cellAt(x, y - 1) <= 0 && position.y < y)
-                    appendFace(*texture, {static_cast<float>(x), static_cast<float>(y)},
-                               {static_cast<float>(x + 1), static_cast<float>(y)}, true);
-                if(cellAt(x, y + 1) <= 0 && position.y > y + 1)
-                    appendFace(*texture, {static_cast<float>(x + 1), static_cast<float>(y + 1)},
-                               {static_cast<float>(x), static_cast<float>(y + 1)}, false);
+                LogMsg(ERROR, "map cube texture is missing or belongs to another backend");
+                continue;
             }
+
+            const vec3d minimum = cube.position - cube.size * 0.5f;
+            const vec3d maximum = cube.position + cube.size * 0.5f;
+            if(cellIsEmpty(cube.cellX - 1, cube.cellZ))
+                appendFace(*texture, {{{minimum.x, minimum.y, minimum.z},
+                                      {minimum.x, minimum.y, maximum.z},
+                                      {minimum.x, maximum.y, maximum.z},
+                                      {minimum.x, maximum.y, minimum.z}}});
+            if(cellIsEmpty(cube.cellX + 1, cube.cellZ))
+                appendFace(*texture, {{{maximum.x, minimum.y, maximum.z},
+                                      {maximum.x, minimum.y, minimum.z},
+                                      {maximum.x, maximum.y, minimum.z},
+                                      {maximum.x, maximum.y, maximum.z}}});
+            if(cellIsEmpty(cube.cellX, cube.cellZ - 1))
+                appendFace(*texture, {{{maximum.x, minimum.y, minimum.z},
+                                      {minimum.x, minimum.y, minimum.z},
+                                      {minimum.x, maximum.y, minimum.z},
+                                      {maximum.x, maximum.y, minimum.z}}});
+            if(cellIsEmpty(cube.cellX, cube.cellZ + 1))
+                appendFace(*texture, {{{minimum.x, minimum.y, maximum.z},
+                                      {maximum.x, minimum.y, maximum.z},
+                                      {maximum.x, maximum.y, maximum.z},
+                                      {minimum.x, maximum.y, maximum.z}}});
+            appendFace(*texture, {{{minimum.x, maximum.y, minimum.z},
+                                  {minimum.x, maximum.y, maximum.z},
+                                  {maximum.x, maximum.y, maximum.z},
+                                  {maximum.x, maximum.y, minimum.z}}});
+            appendFace(*texture, {{{minimum.x, minimum.y, maximum.z},
+                                  {minimum.x, minimum.y, minimum.z},
+                                  {maximum.x, minimum.y, minimum.z},
+                                  {maximum.x, minimum.y, maximum.z}}});
         }
 
         for(const auto& batch : wallBatches)
@@ -1007,6 +893,17 @@ namespace CastEngine
             if(!DrawVertices(batch.second, GL_TRIANGLES, batch.first, true, &viewProjection))
                 LogMsg(ERROR, "failed to render projected map walls");
         }
+
+            vec2d cameraPlane = direction.GetPerpendicular();
+            cameraPlane.SetMagnitude(tanf(fov / 2.f));
+            const vec2d rayOrigin(position.x, position.z);
+            for(int x = 0; x < screenWidth; ++x)
+            {
+                const float cameraX = static_cast<float>(x) / screenWidth * 2.f - 1.f;
+                Map::RayCastDesc hit{};
+                if(map.WallRayCast(rayOrigin, direction + cameraPlane * cameraX, hit) > 0)
+                mDepthBuffer[static_cast<size_t>(x)] = hit.perpWallDist;
+            }
     }
 
     void OpenGL3RenderingContext::RenderSolidCeilingFloor(
@@ -1043,7 +940,7 @@ namespace CastEngine
     }
 
     void OpenGL3RenderingContext::RenderTexturedFloor(
-        const ITexture& floorTexture, const vec2d& floorPos, const vec2d& floorStep)
+        const ITexture& floorTexture, const vec3d& floorPos, const vec2d& floorStep)
     {
         if(!mCurrentCamera)
         {
@@ -1058,15 +955,18 @@ namespace CastEngine
         }
 
         const int width = mWindow.GetWidth();
+        const int height = mWindow.GetHeight();
         const float fov = mCurrentCamera->GetFOV();
         const vec2d direction = mCurrentCamera->GetDir().Normalised();
-        if(width <= 0
+        if(width <= 0 || height <= 0
             || !std::isfinite(fov) || fov <= 0.f || fov >= static_cast<float>(M_PI)
             || direction.GetMagnitude() == 0.f
             || !std::isfinite(floorPos.x) || !std::isfinite(floorPos.y)
+            || !std::isfinite(floorPos.z)
             || !std::isfinite(floorStep.x) || !std::isfinite(floorStep.y))
             return;
 
+        const vec2d floorPlanePosition(floorPos.x, floorPos.z);
         vec2d plane = direction.GetPerpendicular();
         plane.SetMagnitude(tanf(fov / 2.f));
         const vec2d suppliedPlane = floorStep * (width * 0.5f);
@@ -1075,10 +975,10 @@ namespace CastEngine
 
         const vec2d forward = direction * CameraFarPlane;
         const vec2d right = plane.Normalised() * CameraFarPlane;
-        const vec2d nearLeft = floorPos - forward - right;
-        const vec2d nearRight = floorPos - forward + right;
-        const vec2d farLeft = floorPos + forward - right;
-        const vec2d farRight = floorPos + forward + right;
+        const vec2d nearLeft = floorPlanePosition - forward - right;
+        const vec2d nearRight = floorPlanePosition - forward + right;
+        const vec2d farLeft = floorPlanePosition + forward - right;
+        const vec2d farRight = floorPlanePosition + forward + right;
         const Vertex vertices[] = {
             {0.f, 0.f, nearLeft.x, nearLeft.y, 1.f, 1.f, 1.f, 1.f,
              nearLeft.x, 0.f, nearLeft.y},
@@ -1095,7 +995,8 @@ namespace CastEngine
         };
         const std::array<float, 16> viewProjection =
             BuildViewProjection(mCurrentCamera->GetPos(), direction, fov,
-                                mCurrentCamera->GetPitch());
+                                mCurrentCamera->GetPitch(),
+                                static_cast<float>(width) / height);
         if(!DrawVertices(std::vector<Vertex>(vertices, vertices + 6), GL_TRIANGLES,
                          texture->GetHandle(), true, &viewProjection))
         {

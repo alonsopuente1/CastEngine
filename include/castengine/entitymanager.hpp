@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "castengine/vec2d.hpp"
+#include "castengine/vec3d.hpp"
 
 namespace CastEngine
 {
@@ -46,7 +47,7 @@ namespace CastEngine
 
         inline Entity* PushEntity(std::unique_ptr<Entity>&& pEntity) { mEntities.push_back(std::move(pEntity)); return mEntities.back().get(); }
 
-        std::pair<Entity*, float> RayCast(vec2d origin, vec2d dir, float maxDist);
+        std::pair<Entity*, float> RayCast(const vec3d& origin, vec3d dir, float maxDist);
 
         void RemoveIf(std::function<bool(std::unique_ptr<Entity>&)> pFunc);
     };

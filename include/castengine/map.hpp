@@ -5,33 +5,36 @@
 #include <fstream>
 
 #include "castengine/vec2d.hpp"
+#include "castengine/vec3d.hpp"
 
 namespace CastEngine
 {
 
     class Map
     {
-
-    private:
-        
-        // flat 2d array
-        std::vector<int> mMapData;
-
-        int mWidth;
-        int mHeight;
-
-        // stores file path to map on successful load
-        std::string mFilePath;
-
-        bool FillMapData(std::fstream& file);
-
     public:
+
+        struct Cube
+        {
+            vec3d position;
+            vec3d size;
+            int textureIndex;
+            int cellX;
+            int cellZ;
+        };
+
+        struct RayHit
+        {
+            vec3d point{};
+            float distance = 0.f;
+            int textureIndex = 0;
+        };
 
         /// @brief stores extra information from the map
         struct LoadArgs
         {
             // start position of player in the map
-            vec2d startPos;
+            vec3d startPos;
 
             float maxSpeed;
             float rotateSpeed;
@@ -40,12 +43,23 @@ namespace CastEngine
             bool success;
 
             // spawn positions of enemies
-            std::vector<vec2d> enemySpawnPos;
+            std::vector<vec3d> enemySpawnPos;
         };
 
-        
+    private:
+        std::vector<Cube> mCubes;
+        int mWidth = 0;
+        int mHeight = 0;
+        std::string mFilePath;
+
+    public:
+
         /// @return -1 if index out of bounds
         int operator[] (int i) const;
+        int GetCellValue(int x, int z) const;
+        bool IntersectsWalls(const vec3d& minimum, const vec3d& maximum) const;
+        bool RayCast(const vec3d& origin, vec3d direction, RayHit& hit) const;
+        const std::vector<Cube>& GetCubes() const { return mCubes; }
 
         bool LoadMap(const std::string& pFilePath, LoadArgs& args);
 

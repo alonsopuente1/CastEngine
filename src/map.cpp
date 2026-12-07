@@ -4,66 +4,105 @@
 #include <iostream>
 #include <sstream>
 #include <cfloat>
+#include <limits>
 
-#include "castengine/vec2d.hpp"
 #include "castengine/logger.hpp"
 
 namespace CastEngine
 {
-    bool Map::FillMapData(std::fstream &file)
-    {
-        int y = 0;
-        std::string currentLine = "";
-
-        if(!mWidth || !mHeight)
-        {
-            SetErrorf("invalid width or height (%ix%i)", mWidth, mHeight);
-            return false;
-        }
-
-        while(std::getline(file, currentLine))
-        {
-            char* sanitised = strtok(currentLine.data(), " \n\r\t");
-            if(!sanitised)
-            {
-                LogMsg(ERROR, "sanitised has nothing");
-                break;
-            }
-
-            if((int)strlen(sanitised) != mWidth)
-            {
-                SetErrorf("Map width doesnt match dimensions set in map file %s\n", mFilePath.c_str());
-                return false;
-            }
-
-            for(int x = 0; x < mWidth; x++)
-            {
-                if(sanitised[x] < '0' || sanitised[x] > '9')
-                {
-                    SetErrorf("Invalid character '%c' in map data at row %d column %d in map file %s\n", currentLine[x], y, x, mFilePath.c_str());
-                    return false;
-                }
-                mMapData[y * mWidth + x] = sanitised[x] - '0';
-            }
-
-            y++;
-        }
-
-        if(y != mHeight)
-        {
-            SetErrorf("Rows dont match in map at '%s'\n", mFilePath.c_str());
-            return false;
-        }
-
-        return true;
-    }
-
     int Map::operator[] (int i) const
     {
-        if(i < 0 || i > static_cast<int>(mMapData.size()) - 1)
+        if(i < 0 || i >= mWidth * mHeight || mWidth <= 0)
             return -1;
 
-        return mMapData[i];
+        return GetCellValue(i % mWidth, i / mWidth);
+    }
+
+    int Map::GetCellValue(int x, int z) const
+    {
+        if(x < 0 || x >= mWidth || z < 0 || z >= mHeight)
+            return -1;
+
+        for(const Cube& cube : mCubes)
+        {
+            if(cube.cellX == x && cube.cellZ == z)
+                return cube.textureIndex;
+        }
+        return 0;
+    }
+
+    bool Map::IntersectsWalls(const vec3d& minimum, const vec3d& maximum) const
+    {
+        for(const Cube& cube : mCubes)
+        {
+            const vec3d cubeMinimum = cube.position - cube.size * 0.5f;
+            const vec3d cubeMaximum = cube.position + cube.size * 0.5f;
+            if(minimum.x < cubeMaximum.x && maximum.x > cubeMinimum.x
+                && minimum.y < cubeMaximum.y && maximum.y > cubeMinimum.y
+                && minimum.z < cubeMaximum.z && maximum.z > cubeMinimum.z)
+                return true;
+        }
+        return false;
+    }
+
+    bool Map::RayCast(const vec3d& origin, vec3d direction, RayHit& hit) const
+    {
+        direction.Normalise();
+        if(direction.GetMagnitude() == 0.f)
+            return false;
+
+        float nearestDistance = std::numeric_limits<float>::max();
+        int nearestTexture = 0;
+        for(const Cube& cube : mCubes)
+        {
+            const vec3d minimum = cube.position - cube.size * 0.5f;
+            const vec3d maximum = cube.position + cube.size * 0.5f;
+            const float origins[] = {origin.x, origin.y, origin.z};
+            const float directions[] = {direction.x, direction.y, direction.z};
+            const float lowerBounds[] = {minimum.x, minimum.y, minimum.z};
+            const float upperBounds[] = {maximum.x, maximum.y, maximum.z};
+            float entry = 0.f;
+            float exit = nearestDistance;
+            bool intersects = true;
+
+            for(int axis = 0; axis < 3; ++axis)
+            {
+                if(std::abs(directions[axis]) < 0.000001f)
+                {
+                    if(origins[axis] < lowerBounds[axis] || origins[axis] > upperBounds[axis])
+                    {
+                        intersects = false;
+                        break;
+                    }
+                    continue;
+                }
+
+                float nearDistance = (lowerBounds[axis] - origins[axis]) / directions[axis];
+                float farDistance = (upperBounds[axis] - origins[axis]) / directions[axis];
+                if(nearDistance > farDistance)
+                    std::swap(nearDistance, farDistance);
+                entry = std::max(entry, nearDistance);
+                exit = std::min(exit, farDistance);
+                if(entry > exit)
+                {
+                    intersects = false;
+                    break;
+                }
+            }
+
+            if(intersects && exit >= 0.f && entry < nearestDistance)
+            {
+                nearestDistance = entry;
+                nearestTexture = cube.textureIndex;
+            }
+        }
+
+        if(nearestTexture == 0)
+            return false;
+        hit.distance = nearestDistance;
+        hit.point = origin + direction * nearestDistance;
+        hit.textureIndex = nearestTexture;
+        return true;
     }
 
     bool Map::LoadMap(const std::string& pFilePath, Map::LoadArgs& args)
@@ -77,6 +116,10 @@ namespace CastEngine
             return false;
         }
 
+        mCubes.clear();
+        mWidth = 0;
+        mHeight = 0;
+        args = {};
         mFilePath = pFilePath;
 
         int lineNum = 0;
@@ -104,8 +147,6 @@ namespace CastEngine
                     return false;
                 }
 
-                mMapData.resize(mWidth * mHeight);
-
                 continue;
             }
 
@@ -129,16 +170,46 @@ namespace CastEngine
                             return false;
                         }
 
-                        mMapData[y * mWidth + x] = currentLine[x] - '0';
+                        const int textureIndex = currentLine[x] - '0';
+                        if(textureIndex > 0)
+                        {
+                            mCubes.push_back({
+                                {static_cast<float>(x) + 0.5f, 0.5f,
+                                 static_cast<float>(y) + 0.5f},
+                                {1.f, 1.f, 1.f}, textureIndex, x, y
+                            });
+                        }
                     }
                 }
 
                 continue;
             }
 
+            if(firstToken == "cube")
+            {
+                Cube cube{};
+                if(!(stream >> cube.position.x >> cube.position.y >> cube.position.z
+                            >> cube.size.x >> cube.size.y >> cube.size.z >> cube.textureIndex)
+                    || cube.size.x <= 0.f || cube.size.y <= 0.f || cube.size.z <= 0.f
+                    || cube.textureIndex <= 0
+                    || !std::isfinite(cube.position.x) || !std::isfinite(cube.position.y)
+                    || !std::isfinite(cube.position.z) || !std::isfinite(cube.size.x)
+                    || !std::isfinite(cube.size.y) || !std::isfinite(cube.size.z))
+                {
+                    LogMsgf(ERROR, "invalid cube on line %i in map file '%s'",
+                            lineNum, pFilePath.c_str());
+                    return false;
+                }
+                cube.cellX = -1;
+                cube.cellZ = -1;
+                mCubes.push_back(cube);
+                continue;
+            }
+
             if(firstToken == "playerstart")
             {
-                stream >> args.startPos.x >> args.startPos.y;
+                stream >> args.startPos.x >> args.startPos.z;
+                args.startPos.y = 0.5f;
                 continue;
             }
 
@@ -156,11 +227,12 @@ namespace CastEngine
 
             if(firstToken == "enemyspawn")
             {
-                vec2d spawnPos;
-                stream >> spawnPos.x >> spawnPos.y;
-                if(spawnPos.x < 0 || spawnPos.y < 0)
+                vec3d spawnPos;
+                stream >> spawnPos.x >> spawnPos.z;
+                spawnPos.y = 0.5f;
+                if(spawnPos.x < 0 || spawnPos.z < 0)
                 {
-                    LogMsgf(ERROR, "invalid spawn position for enemy. pos - x: %f y: %f", spawnPos.x, spawnPos.y);
+                    LogMsgf(ERROR, "invalid spawn position for enemy. pos - x: %f z: %f", spawnPos.x, spawnPos.z);
                     return false;
                 }
 
@@ -175,6 +247,7 @@ namespace CastEngine
         }
 
         file.close();
+        args.success = true;
         return true;
     }
 
@@ -267,7 +340,7 @@ namespace CastEngine
 
     void Map::Destroy()
     {
-        mMapData.clear();
+        mCubes.clear();
 
         mWidth = 0;
         mHeight = 0;
@@ -281,7 +354,7 @@ namespace CastEngine
         {
             for (int x = 0; x < mWidth; x++)
             {
-                std::cout << mMapData[y * mWidth + x];
+                std::cout << GetCellValue(x, y);
             }
             std::cout << '\n';
         }

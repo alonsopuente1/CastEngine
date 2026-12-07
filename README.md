@@ -45,7 +45,7 @@ once the library is compiled, your game must be compiled with SDL2, SDL2_mixer, 
 Standalone applications can also construct the context explicitly:
 
 ```cpp
-#include "castengine/opengl3_rendering_context.hpp"
+#include "castengine/opengl3/opengl3renderingcontext.hpp"
 #include "castengine/window.hpp"
 
 int main()

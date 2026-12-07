@@ -2,46 +2,26 @@
 
 #include "castengine/world.hpp"
 
-void CastEngine::Entity::AttemptMove(vec2d newPos)
+void CastEngine::Entity::AttemptMove(const vec3d& newPos)
 {
-        int left, right, top, bottom;
-        bool changeX = false;
-        bool changeY = false;
-        // resolve x
+    const vec3d halfExtents(mRadius, mHalfHeight, mRadius);
+    const auto canMoveTo = [&](const vec3d& position)
+    {
+        return !mWorld.IsWall(position - halfExtents, position + halfExtents);
+    };
 
-        left = static_cast<int>(newPos.x - mRadius);
-        right = static_cast<int>(newPos.x + mRadius);
-        top = static_cast<int>(mPos.y - mRadius);
-        bottom = static_cast<int>(mPos.y + mRadius);
+    vec3d candidate = mPos;
+    candidate.x = newPos.x;
+    if(canMoveTo(candidate))
+        mPos.x = candidate.x;
 
+    candidate = mPos;
+    candidate.z = newPos.z;
+    if(canMoveTo(candidate))
+        mPos.z = candidate.z;
 
-        if(
-            !mWorld.IsWall(left, top) &&
-            !mWorld.IsWall(left, bottom) &&
-            !mWorld.IsWall(right, top) &&
-            !mWorld.IsWall(right, bottom))
-        {
-            changeX = true;
-        }
-
-        // resolve y
-
-        left = static_cast<int>(mPos.x - mRadius);
-        right = static_cast<int>(mPos.x + mRadius);
-        top = static_cast<int>(newPos.y - mRadius);
-        bottom = static_cast<int>(newPos.y + mRadius);
-
-        if(
-            !mWorld.IsWall(left, top) &&
-            !mWorld.IsWall(left, bottom) &&
-            !mWorld.IsWall(right, top) &&
-            !mWorld.IsWall(right, bottom))
-        {
-            changeY = true;
-        }
-
-        if(changeX)
-            mPos.x = newPos.x;
-        if(changeY)
-            mPos.y = newPos.y;
+    candidate = mPos;
+    candidate.y = newPos.y;
+    if(canMoveTo(candidate))
+        mPos.y = candidate.y;
     }

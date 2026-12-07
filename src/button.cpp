@@ -1,7 +1,7 @@
 #include "castengine/button.hpp"
 
 #include "castengine/window.hpp"
-#include "castengine/rendering_context.hpp"
+#include "castengine/renderingcontext.hpp"
 #include "castengine/fonts.hpp"
 #include "castengine/logger.hpp"
 

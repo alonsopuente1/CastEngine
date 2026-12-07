@@ -1,4 +1,4 @@
-#include "castengine/texture.hpp"
+#include "castengine/sdl/sdltexture.hpp"
 
 #include <SDL2/SDL_image.h>
 
@@ -8,7 +8,7 @@
 
 #include "castengine/logger.hpp"
 #include "castengine/window.hpp"
-#include "castengine/texture.hpp"
+#include "castengine/sdl/sdltexture.hpp"
 
 namespace CastEngine
 {
