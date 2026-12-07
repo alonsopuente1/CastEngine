@@ -321,26 +321,27 @@ namespace
     constexpr float CameraNearPlane = 0.05f;
     constexpr float CameraFarPlane = 1000.f;
     std::array<float, 16> BuildViewProjection(const vec3d& position,
-                                               const vec2d& direction, float fov, float pitch,
+                                               const vec3d& direction, float fov,
                                                float aspectRatio)
     {
-        const vec2d right(direction.y, -direction.x);
-        const float sinPitch = std::sin(pitch);
-        const float cosPitch = std::cos(pitch);
+        const float horizontalMagnitude = std::sqrt(
+            direction.x * direction.x + direction.z * direction.z);
+        const vec3d right(direction.z / horizontalMagnitude, 0.f,
+                          -direction.x / horizontalMagnitude);
+        const vec3d up = direction.CrossProduct(right);
         std::array<float, 16> view{};
         view[0] = right.x;
-        view[1] = -sinPitch * direction.x;
-        view[8] = right.y;
-        view[5] = cosPitch;
-        view[2] = -cosPitch * direction.x;
-        view[6] = -sinPitch;
-        view[9] = -sinPitch * direction.y;
-        view[10] = -cosPitch * direction.y;
-        view[12] = -(right.x * position.x + right.y * position.z);
-        view[13] = sinPitch * (direction.x * position.x + direction.y * position.z)
-             - cosPitch * position.y;
-        view[14] = cosPitch * (direction.x * position.x + direction.y * position.z)
-             + sinPitch * position.y;
+        view[4] = right.y;
+        view[1] = up.x;
+        view[8] = right.z;
+        view[5] = up.y;
+        view[2] = -direction.x;
+        view[6] = -direction.y;
+        view[9] = up.z;
+        view[10] = -direction.z;
+        view[12] = -right.DotProduct(position);
+        view[13] = -up.DotProduct(position);
+        view[14] = direction.DotProduct(position);
         view[15] = 1.f;
 
         std::array<float, 16> projection{};
@@ -387,8 +388,8 @@ namespace CastEngine
             std::exit(-1);
         }
 
-        if(SDL_GL_SetSwapInterval(1) < 0)
-            LogMsgf(WARN, "failed to enable OpenGL vsync. SDL_ERROR: %s", SDL_GetError());
+        // if(SDL_GL_SetSwapInterval(1) < 0)
+        //     LogMsgf(WARN, "failed to enable OpenGL vsync. SDL_ERROR: %s", SDL_GetError());
         if(!CreatePipeline())
         {
             Destroy();
@@ -755,9 +756,11 @@ namespace CastEngine
 
         const vec3d cameraPosition = mCurrentCamera->GetPos();
         const vec2d camToTarget(target.x - cameraPosition.x, target.z - cameraPosition.z);
-        const vec2d direction = mCurrentCamera->GetDir().Normalised();
-        const float forwardDistance = camToTarget.DotProduct(direction);
-        if(direction.GetMagnitude() == 0.f || !std::isfinite(forwardDistance)
+        const vec3d direction = mCurrentCamera->GetDir().Normalised();
+        vec2d horizontalDirection(direction.x, direction.z);
+        horizontalDirection.Normalise();
+        const float forwardDistance = camToTarget.DotProduct(horizontalDirection);
+        if(horizontalDirection.GetMagnitude() == 0.f || !std::isfinite(forwardDistance)
             || forwardDistance <= CameraNearPlane)
             return;
 
@@ -769,13 +772,12 @@ namespace CastEngine
         if(!std::isfinite(halfWidth) || !std::isfinite(bottom) || !std::isfinite(top))
             return;
 
-        const vec2d right = direction.GetPerpendicular().Normalised();
+        const vec2d right = horizontalDirection.GetPerpendicular().Normalised();
         const vec2d targetPlane(target.x, target.z);
         const vec2d leftPosition = targetPlane - right * halfWidth;
         const vec2d rightPosition = targetPlane + right * halfWidth;
         const std::array<float, 16> viewProjection = BuildViewProjection(
             cameraPosition, direction, mCurrentCamera->GetFOV(),
-            mCurrentCamera->GetPitch(),
             static_cast<float>(screenWidth) / static_cast<float>(screenHeight));
         std::vector<Vertex> vertices;
         vertices.reserve(6);
@@ -804,18 +806,20 @@ namespace CastEngine
         const int screenWidth = mWindow.GetWidth();
         const int screenHeight = mWindow.GetHeight();
         const float fov = mCurrentCamera->GetFOV();
-        const vec2d direction = mCurrentCamera->GetDir().Normalised();
+        const vec3d direction = mCurrentCamera->GetDir().Normalised();
+        vec2d horizontalDirection(direction.x, direction.z);
+        horizontalDirection.Normalise();
         const vec3d position = mCurrentCamera->GetPos();
         if(screenWidth <= 0 || screenHeight <= 0
             || !std::isfinite(fov) || fov <= 0.f || fov >= static_cast<float>(M_PI)
-            || direction.GetMagnitude() == 0.f
+            || direction.GetMagnitude() == 0.f || horizontalDirection.GetMagnitude() == 0.f
             || !std::isfinite(position.x) || !std::isfinite(position.y)
             || !std::isfinite(position.z))
             return;
         ResetDepthBuffer();
         glDepthMask(GL_TRUE);
         const std::array<float, 16> viewProjection =
-            BuildViewProjection(position, direction, fov, mCurrentCamera->GetPitch(),
+            BuildViewProjection(position, direction, fov,
                                 static_cast<float>(screenWidth) / screenHeight);
         std::map<GLuint, std::vector<Vertex>> wallBatches;
         const auto appendFace = [&](const OpenGLTexture& texture,
@@ -894,14 +898,14 @@ namespace CastEngine
                 LogMsg(ERROR, "failed to render projected map walls");
         }
 
-            vec2d cameraPlane = direction.GetPerpendicular();
+            vec2d cameraPlane = horizontalDirection.GetPerpendicular();
             cameraPlane.SetMagnitude(tanf(fov / 2.f));
             const vec2d rayOrigin(position.x, position.z);
             for(int x = 0; x < screenWidth; ++x)
             {
                 const float cameraX = static_cast<float>(x) / screenWidth * 2.f - 1.f;
                 Map::RayCastDesc hit{};
-                if(map.WallRayCast(rayOrigin, direction + cameraPlane * cameraX, hit) > 0)
+                if(map.WallRayCast(rayOrigin, horizontalDirection + cameraPlane * cameraX, hit) > 0)
                 mDepthBuffer[static_cast<size_t>(x)] = hit.perpWallDist;
             }
     }
@@ -932,8 +936,12 @@ namespace CastEngine
         const int width = mWindow.GetWidth();
         if(width <= 0)
             return;
-        const vec2d direction = mCurrentCamera->GetDir().Normalised();
-        vec2d cameraPlane = direction.GetPerpendicular();
+        const vec3d direction = mCurrentCamera->GetDir().Normalised();
+        vec2d horizontalDirection(direction.x, direction.z);
+        horizontalDirection.Normalise();
+        if(horizontalDirection.GetMagnitude() == 0.f)
+            return;
+        vec2d cameraPlane = horizontalDirection.GetPerpendicular();
         cameraPlane.SetMagnitude(tanf(mCurrentCamera->GetFOV() / 2.f));
         const vec2d floorStep = cameraPlane * (2.f / width);
         RenderTexturedFloor(*texture, mCurrentCamera->GetPos(), floorStep);
@@ -957,23 +965,25 @@ namespace CastEngine
         const int width = mWindow.GetWidth();
         const int height = mWindow.GetHeight();
         const float fov = mCurrentCamera->GetFOV();
-        const vec2d direction = mCurrentCamera->GetDir().Normalised();
+        const vec3d direction = mCurrentCamera->GetDir().Normalised();
+        vec2d horizontalDirection(direction.x, direction.z);
+        horizontalDirection.Normalise();
         if(width <= 0 || height <= 0
             || !std::isfinite(fov) || fov <= 0.f || fov >= static_cast<float>(M_PI)
-            || direction.GetMagnitude() == 0.f
+            || direction.GetMagnitude() == 0.f || horizontalDirection.GetMagnitude() == 0.f
             || !std::isfinite(floorPos.x) || !std::isfinite(floorPos.y)
             || !std::isfinite(floorPos.z)
             || !std::isfinite(floorStep.x) || !std::isfinite(floorStep.y))
             return;
 
         const vec2d floorPlanePosition(floorPos.x, floorPos.z);
-        vec2d plane = direction.GetPerpendicular();
+        vec2d plane = horizontalDirection.GetPerpendicular();
         plane.SetMagnitude(tanf(fov / 2.f));
         const vec2d suppliedPlane = floorStep * (width * 0.5f);
         if(suppliedPlane.GetMagnitude() > 0.f)
             plane = suppliedPlane;
 
-        const vec2d forward = direction * CameraFarPlane;
+        const vec2d forward = horizontalDirection * CameraFarPlane;
         const vec2d right = plane.Normalised() * CameraFarPlane;
         const vec2d nearLeft = floorPlanePosition - forward - right;
         const vec2d nearRight = floorPlanePosition - forward + right;
@@ -995,7 +1005,6 @@ namespace CastEngine
         };
         const std::array<float, 16> viewProjection =
             BuildViewProjection(mCurrentCamera->GetPos(), direction, fov,
-                                mCurrentCamera->GetPitch(),
                                 static_cast<float>(width) / height);
         if(!DrawVertices(std::vector<Vertex>(vertices, vertices + 6), GL_TRIANGLES,
                          texture->GetHandle(), true, &viewProjection))

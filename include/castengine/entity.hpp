@@ -17,6 +17,8 @@ namespace CastEngine
         vec3d mVel{};
         vec3d mPos{};
 
+        vec3d mDir{0.f, 0.f, 1.f};
+
         float mRadius = 0.3f;
         float mHalfHeight = 0.5f;
 
@@ -50,6 +52,11 @@ namespace CastEngine
         inline void AddAcc(const vec3d& acc) { mAcc += acc; }
         inline void SetAcc(const vec3d& acc) { mAcc = acc; }
         inline const vec3d& GetAcc() const { return mAcc; }
+
+        inline void SetDir(const vec3d& dir) { mDir = dir; }
+        inline const vec3d& GetDir() const { return mDir; }
+        inline void RotatePitch(float angle) { mDir.y += angle; }
+        inline void RotateYaw(float angle) { mDir.x += angle; }
 
         inline float GetRadius() const { return mRadius; }
         inline void SetRadius(const float& newRadius) { mRadius = newRadius; }

@@ -92,6 +92,11 @@ struct vec3d
         return std::sqrt(DotProduct(*this));
     }
 
+    float GetMagnitudeSquared() const
+    {
+        return DotProduct(*this);
+    }
+
     void SetMagnitude(float magnitude)
     {
         const float currentMagnitude = GetMagnitude();
@@ -109,6 +114,20 @@ struct vec3d
         vec3d result = *this;
         result.Normalise();
         return result;
+    }
+
+    void RotateAroundAxis(const vec3d& axis, float angle)
+    {
+        const float axisMagnitude = axis.GetMagnitude();
+        if(axisMagnitude == 0.f)
+            return;
+
+        const vec3d normalisedAxis = axis / axisMagnitude;
+        const float cosine = std::cos(angle);
+        const float sine = std::sin(angle);
+        *this = *this * cosine
+            + normalisedAxis.CrossProduct(*this) * sine
+            + normalisedAxis * (normalisedAxis.DotProduct(*this) * (1.f - cosine));
     }
 };
 

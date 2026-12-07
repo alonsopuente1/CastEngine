@@ -1,6 +1,6 @@
 CPP			= g++
 .DEFAULT_GOAL := all
-CPPFLAGS	= -I./include -Wextra -Wall -Wpedantic -MMD -MP -g
+CPPFLAGS	= -I./include -Wextra -Wall -Wpedantic -MMD -MP -g -O2
 
 # folder to store .o files
 OUT			= build
