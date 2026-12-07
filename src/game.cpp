@@ -76,12 +76,6 @@ namespace CastEngine
 
     void Game::Update(float dtMs)
     {
-        std::string newTitle = mWindow.GetTitle();
-
-        newTitle += " - " + std::to_string(static_cast<int>(1000 / dtMs)) + "fps";
-        
-        SDL_SetWindowTitle(mWindow.GetWindow(), newTitle.c_str());
-
         CurrentScene()->Update(dtMs);
     }
 
@@ -161,16 +155,30 @@ namespace CastEngine
 
         running = true;
 
-        int lastTime = static_cast<int>(SDL_GetTicks());
+        constexpr float stepMs = 1000.f / 120.f;
+        const double freq = static_cast<double>(SDL_GetPerformanceFrequency());
+        uint64_t last = SDL_GetPerformanceCounter();
+        float accumulator = 0.f;
 
         while(running)
         {
-            int startTime = static_cast<int>(SDL_GetTicks());
-            int deltaTime = startTime - lastTime;
-            lastTime = startTime;
+            uint64_t now = SDL_GetPerformanceCounter();
+            float frameMs = static_cast<float>((now - last) * 1000.0 / freq);
+            last = now;
+            frameMs = std::min(frameMs, 250.f);
+
+            accumulator += frameMs;
+
+            std::string title = mTitle;
+            title += " - FPS: " + std::to_string(static_cast<int>(1000.f / frameMs));
+            mWindow.SetTitle(title);
 
             HandleEvents();
-            Update(deltaTime);
+            while(accumulator >= stepMs)
+            {
+                Update(stepMs);
+                accumulator -= stepMs;
+            }
             
             ProcessSceneCommands();
             

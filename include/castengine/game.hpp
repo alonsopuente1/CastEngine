@@ -26,6 +26,7 @@ namespace CastEngine
         void Update(float dtMs);
         void Draw();
 
+        std::string mTitle;
 
         // scene related 
 
@@ -53,6 +54,7 @@ namespace CastEngine
         Game();
         ~Game();
 
+        inline void SetTitle(const std::string& newTitle) { mTitle = newTitle; }
         
         Window& GetWindow();
         OpenGL3RenderingContext& GetRenderer();
