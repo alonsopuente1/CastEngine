@@ -22,6 +22,7 @@ namespace CastEngine
     class Map;
     class Texture;
     class EntityManager;
+    class PhysicsWorld;
     class IWorld
     {
 
@@ -36,10 +37,7 @@ namespace CastEngine
         /// @return returns map of the derived scene
         virtual Map& GetMap() = 0;
 
-        /// @brief function should return true if the position given is a wall in the map
-        /// @param pos vector position in the map
-        /// @return true if wall, false if not
-        virtual bool IsWall(const vec3d& minimum, const vec3d& maximum) const = 0;
+        virtual PhysicsWorld& GetPhysicsWorld() = 0;
 
         virtual vec3d GetPlayerPos() const = 0;
         virtual vec3d GetPlayerDir() const = 0;

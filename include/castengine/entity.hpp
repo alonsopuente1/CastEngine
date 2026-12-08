@@ -1,6 +1,7 @@
 #pragma once
 
 #include "castengine/vec3d.hpp"
+#include "castengine/charactercontroller.hpp"
 
 namespace CastEngine
 {
@@ -24,6 +25,10 @@ namespace CastEngine
 
         bool mAlive = true;
 
+        std::unique_ptr<CharacterController> mController;
+
+        void SyncFromController();
+
     public:
 
         Entity(IWorld& pWorld) : mWorld(pWorld) {}
@@ -40,9 +45,11 @@ namespace CastEngine
         // resolves wall collision with map in the world
         void AttemptMove(const vec3d& newPos);
 
+        void EnableController();
+
         // transform
-        inline void AddPos(const vec3d& pos) { mPos += pos; }
-        inline void SetPos(const vec3d& pos) { mPos = pos; }
+        inline void AddPos(const vec3d& pos) { mPos += pos; if(mController) mController->SetCentre(mPos); }
+        inline void SetPos(const vec3d& pos) { mPos = pos; if(mController) mController->SetCentre(mPos); }
         inline const vec3d& GetPos() const { return mPos; }
 
         inline void AddVel(const vec3d& vel) { mVel += vel; }

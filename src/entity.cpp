@@ -2,26 +2,15 @@
 
 #include "castengine/world.hpp"
 
-void CastEngine::Entity::AttemptMove(const vec3d& newPos)
+void CastEngine::Entity::SyncFromController()
 {
-    const vec3d halfExtents(mRadius, mHalfHeight, mRadius);
-    const auto canMoveTo = [&](const vec3d& position)
-    {
-        return !mWorld.IsWall(position - halfExtents, position + halfExtents);
-    };
+    if(!mController)
+        return;
+    mPos = mController->GetCentre();
+    mVel = mController->GetVelocity();
+}
 
-    vec3d candidate = mPos;
-    candidate.x = newPos.x;
-    if(canMoveTo(candidate))
-        mPos.x = candidate.x;
-
-    candidate = mPos;
-    candidate.z = newPos.z;
-    if(canMoveTo(candidate))
-        mPos.z = candidate.z;
-
-    candidate = mPos;
-    candidate.y = newPos.y;
-    if(canMoveTo(candidate))
-        mPos.y = candidate.y;
-    }
+void CastEngine::Entity::EnableController()
+{
+    mController = std::make_unique<CharacterController>(mWorld.GetPhysicsWorld(), mRadius, mHalfHeight, mPos);
+}
