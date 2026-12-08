@@ -2,6 +2,11 @@ CPP			= g++
 .DEFAULT_GOAL := all
 CPPFLAGS	= -I./include -Wextra -Wall -Wpedantic -MMD -MP -g -O2
 
+JOLT_DIR	= ./external/JoltPhysics
+
+JOLT_DEFINES= -DJPH_OBJECT_LAYER_BITS=16 -DJPH_USE_AVX -DJPH_USE_AVX2 -DJPH_USE_CPU_COMPUTE -DJPH_USE_F16C -DJPH_USE_FMADD -DJPH_USE_LZCNT -DJPH_USE_SSE4_1 -DJPH_USE_SSE4_2 -DJPH_USE_TZCNT -mavx2 -mbmi -mpopcnt -mlzcnt -mf16c -mfma -mfpmath=sse
+CPPFLAGS	+= -std=c++17 -I$(JOLT_DIR) $(JOLT_DEFINES)
+
 # folder to store .o files
 OUT			= build
 SRC			= src
