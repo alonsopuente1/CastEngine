@@ -155,7 +155,7 @@ namespace CastEngine
 
         running = true;
 
-        constexpr float stepMs = 1000.f / 120.f;
+        constexpr float stepMs = 1000.f / 60.f;
         const double freq = static_cast<double>(SDL_GetPerformanceFrequency());
         uint64_t last = SDL_GetPerformanceCounter();
         float accumulator = 0.f;
