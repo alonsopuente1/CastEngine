@@ -15,7 +15,9 @@ namespace CastEngine
         vec3d mPos{};
         // angle stored in radians
         vec3d mDir{};
-        float mFov = M_PI / 2.f;
+        // 90 degrees in radians. Written out instead of M_PI / 2: M_PI is not
+        // part of standard C++, and MinGW only defines it in some cases.
+        float mFov = 1.57079632679489661923f;
 
     public:
 
