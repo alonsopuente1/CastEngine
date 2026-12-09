@@ -18,9 +18,22 @@ namespace CastEngine
         SoundGroup group = SoundGroup::World;
         float volume = 0.f;
         float maxDistance = 0.f;
+
+        inline Mix_Chunk* PickRandom() const
+        { 
+            if(variants.size() == 0) 
+                return nullptr;
+
+            if(variants.size() == 1)
+                return variants.at(0).get();
+
+            size_t randIndex = static_cast<size_t>(std::rand()) % variants.size();
+
+            return variants.at(randIndex).get();
+        }
     };
 
-    class SoundBank
+    class AudioSystem::SoundBank
     {
 
     private:

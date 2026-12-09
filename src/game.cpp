@@ -76,6 +76,7 @@ namespace CastEngine
 
     void Game::Update(float dtMs)
     {
+        mAudio.Update();
         CurrentScene()->Update(dtMs);
     }
 
@@ -89,6 +90,12 @@ namespace CastEngine
         if(SDL_Init(SDL_INIT_EVERYTHING) < 0)
         {
             LogMsgf(ERROR, "failed to initialise SDL. SDL_ERROR: %s\n", SDL_GetError());
+            exit(-1);
+        }
+
+        if(!mAudio.Init())
+        {
+            LogMsg(ERROR, "failed to initialise AudioSystem");
             exit(-1);
         }
 
@@ -116,6 +123,7 @@ namespace CastEngine
             CleanupFonts();
         mRenderer.reset();
         mWindow.Destroy();
+        mAudio.Shutdown();
         SDL_Quit();
     }
 

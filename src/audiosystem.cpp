@@ -73,6 +73,9 @@ namespace CastEngine
 
     bool AudioSystem::Shutdown()
     {
+        if(!mSoundBank)
+            return true;
+
         Mix_HaltChannel(-1);
         Mix_HaltMusic();
         mSoundBank.reset();
@@ -116,5 +119,25 @@ namespace CastEngine
         }
 
         return mSoundBank->PushEntry(std::move(entry));
+    }
+
+    void AudioSystem::Update()
+    {
+        if(mRequests.size() == 0 || !mSoundBank)
+            return;
+
+        const SoundID& id = mRequests.front();
+        const SoundEntry* entry = mSoundBank->GetEntry(id);
+        if(!entry)
+            return;
+
+        int availableChannel = Mix_GroupAvailable(static_cast<int>(entry->group));
+        if(availableChannel < 0)
+            availableChannel = Mix_GroupOldest(static_cast<int>(entry->group));
+
+        Mix_Chunk* chunk = entry->PickRandom();
+
+        Mix_PlayChannel(availableChannel, chunk, 0);
+        mRequests.pop();
     }
 }

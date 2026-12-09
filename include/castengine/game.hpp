@@ -2,6 +2,7 @@
 
 #include "castengine/opengl3/opengl3renderingcontext.hpp"
 #include "castengine/window.hpp"
+#include "castengine/audiosystem.hpp"
 
 #include <vector>
 #include <queue>
@@ -17,6 +18,7 @@ namespace CastEngine
     private:
         
         Window mWindow;
+        AudioSystem mAudio;
         std::unique_ptr<OpenGL3RenderingContext> mRenderer;
         
         bool running = false;
@@ -59,6 +61,7 @@ namespace CastEngine
         Window& GetWindow();
         OpenGL3RenderingContext& GetRenderer();
         RenderingContext& GetRenderingContext();
+        inline AudioSystem& GetAudio() { return mAudio; }
 
         void Run();
 

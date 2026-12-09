@@ -2,6 +2,7 @@
 
 #include <string>
 #include <memory>
+#include <queue>
 
 #include "castengine/audiotypes.hpp"
 #include "vec3d.hpp"
@@ -9,16 +10,17 @@
 namespace CastEngine 
 {
 
-    class SoundBank;
-    class AudioSystem 
+    class AudioSystem
     {
-
+        
     private:
-
-        std::unique_ptr<SoundBank> mSoundBank = nullptr;
-
+    
+        class SoundBank;
+        std::unique_ptr<SoundBank> mSoundBank;
+        std::queue<SoundID> mRequests;
+    
     public:
-
+    
         AudioSystem();
         ~AudioSystem();
         
@@ -28,7 +30,7 @@ namespace CastEngine
         SoundID LoadSound(const std::string& name, const SoundDesc& desc);
         SoundID Find(const std::string& name) const;
 
-        void Play(SoundID id);
+        inline void Play(SoundID id) { mRequests.push(id); }
         void PlayAt(SoundID id, const vec3d& pos);
 
         void SetListener(const vec3d& pos, const vec3d& forward);
