@@ -2,6 +2,15 @@
 #include <SDL2/SDL_opengl.h>
 #include <SDL2/SDL_image.h>
 
+// On Windows, SDL_opengl.h pulls in <windows.h>, which #defines plain words
+// as macros: ERROR (wingdi.h) and CreateWindow (winuser.h). Those clash with
+// the engine's log level ERROR and Window::CreateWindow, so remove them here,
+// before any engine header is included.
+#ifdef _WIN32
+#undef ERROR
+#undef CreateWindow
+#endif
+
 #include "castengine/opengl3/opengl3renderingcontext.hpp"
 
 #include "castengine/camera.hpp"
